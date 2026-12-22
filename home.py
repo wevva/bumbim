@@ -27,9 +27,7 @@ def place_answers():
 def plan_data(kall, snap, today, site):
     """plan.js 가 쓰는 데이터: 날짜 목록, 장소마다 별칭·날짜별 집중률·날짜별 휴관(1 쉼, 0 엶, null 모름).
     m = GenRank.com 답 원문에서 센 [추천한 AI 수, 추천한 답 수, 쉬는 요일을 맞게 말한 답 수(요일을 정해 쉬지 않으면 null)]."""
-    days = sorted({x for v in kall.values() for x, _ in v['days'] if x >= f'{today:%Y%m%d}'})[:30]
-    if not days:  # 관광공사 예보를 못 받은 날에도 휴관일 확인은 되게
-        days = [f'{today + dt.timedelta(days=i):%Y%m%d}' for i in range(30)]
+    days = [f'{today + dt.timedelta(days=i):%Y%m%d}' for i in range(30)]  # 예보가 하루 이틀 짧거나 못 받은 날도 휴관일은 30일 모두 본다
     dates = [dt.date(int(x[:4]), int(x[4:6]), int(x[6:])) for x in days]
     ents = {en['name']: en['slug'] for v in snap['genrank'].values() for en in v['entities']}
     pa = place_answers()
@@ -183,7 +181,7 @@ def result_html(data, ps, i, weekend=True):
     return f'{move}{cal_html(data, ps, i, j)}<ol class="plan">{"".join(lis)}</ol>{note}'
 
 
-def render(site, snap, data, examples, stats, kfind, week_link, warn=''):
+def render(site, snap, data, examples, stats, kfind, week_link, warn='', load_js=''):
     i = next((n for n, d in enumerate(data['days']) if n and dt.date.fromisoformat(d).weekday() == 0), 0)  # 다음 월요일
     by = {p['n']: p for p in data['places']}
     ex = examples[0]
@@ -232,7 +230,8 @@ def render(site, snap, data, examples, stats, kfind, week_link, warn=''):
 </main>
 <script type="application/json" id="examples">{ex_js}</script>
 <script>window.PLAN_URL={json.dumps(site + "/plan.json")};window.HOME_URL={json.dumps(site + "/")};</script>
-<script src="{site}/load.js" defer></script>
+<script>
+{load_js}</script>
 <script src="{site}/plan.js" defer></script>'''
 
 

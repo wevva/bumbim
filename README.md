@@ -37,6 +37,36 @@ AI에게 "꼭 가봐야 할 문화 명소는?"이라고 묻고 답을 받은 사
 
 "AI 추천"은 AI가 답에서 장소를 말한 횟수이며 장소의 품질이나 방문객 순위가 아닙니다.
 
+## 느리거나 비었거나 실패했을 때
+
+| 상황 | 화면에 나오는 말 | 이어서 할 수 있는 일 |
+|---|---|---|
+| 자료 받기가 3초를 넘음 | 휴관일과 예보를 받는 중입니다. 연결이 느려 조금 걸립니다. | 미리 만든 예시를 보며 기다림 |
+| 15초를 넘거나 오류, 빈 자료 | 휴관일과 예보를 받지 못했습니다. 예시는 미리 만들어 둔 것이라 그대로 볼 수 있습니다. | [다시 불러오기] 단추. 붙여 넣은 글은 그대로 있음 |
+| 붙여 넣은 글이 비어 있음 | 붙여 넣은 글이 없습니다 | 예시 단추 |
+| 아는 장소가 없음 | 아는 장소를 찾지 못했습니다 | 알아보는 장소 98곳 보기 |
+| 예보가 없는 장소, 기간 밖 날짜 | 날짜별 예보가 없는 곳 / 그 날짜의 예보가 없습니다 | 고를 수 있는 날짜를 알려 줌 |
+| GenRank.com API 장애 | GenRank.com API가 응답하지 않아 측정 주 (날짜)에 받아 둔 AI 답으로 보여 줍니다. | 저장해 둔 답으로 계속 씀 |
+| 서울시·관광공사 API 장애 | 기준 시각과 다시 시도한 시각 / 예보를 받지 못했다는 안내 | 휴관일 확인은 그대로 됨 |
+
+첫 HTML 안에서 도는 코드(`build.py`의 `LOAD_JS`에서 발췌):
+
+```js
+var slow = setTimeout(function () { tell(net, net.dataset.slow); }, SLOW_MS);        // 3초
+var stop = setTimeout(function () { if (ac) ac.abort(); }, STOP_MS);                 // 15초
+fetch(url, ac ? { signal: ac.signal } : {}).then(function (r) {
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}).then(function (d) {
+  if (!d.places || !d.places.length) throw new Error('빈 자료');
+  end(); tell(net, ''); return d;
+}).catch(function () {
+  end(); tell(net, net.dataset.fail, function () { load(url, net, onState, onData); }); onState('failed');
+})
+```
+
+실제 화면은 [docs/screens.png](docs/screens.png) 아랫줄에 있습니다.
+
 ## 숫자를 센 방법과 한계
 
 | 화면의 말 | 센 방법 | 한계 |
@@ -72,7 +102,7 @@ python build.py                  # dist/ 정적 사이트 (첫 HTML에 본문)
 python -m http.server -d dist 8765
 python deploy.py                 # 받기 + 만들기 + gh-pages 배포 (매시간 예약 실행)
 python fetch_answers.py && python analyze.py   # AI 답 원문 4주치를 받아 휴관일 언급 다시 세기
-python -m unittest discover -s tests -v   # 시험 32개 (외부 요청은 글꼴 CDN뿐, test_plan 일부는 받은 데이터 필요)
+python -m unittest discover -s tests -v   # 시험 33개 (외부 요청은 글꼴 CDN뿐, test_plan 일부는 받은 데이터 필요)
 python tests/layout_check.py              # 폭 360/390/768/1280 넘침·콘솔 오류·버튼 크기·첫 화면 속도
 python tests/phone_report.py              # 휴대폰 화면 여섯 장, 글자 대비·길이를 재서 docs/phone.md로
 FAULT="genrank=500,seoul=timeout" python fetch.py   # 장애 주입: 지난 값 사용·화면 안내 확인
@@ -84,18 +114,18 @@ FAULT="genrank=500,seoul=timeout" python fetch.py   # 장애 주입: 지난 값 
 
 | 조건 | 코드 |
 |---|---|
-| API 응답으로 핵심 결과를 만듦 | `fetch.py:111` 질문별 AI 답, `fetch_answers.py:26` 답 원문, `analyze.py:62` 장소마다 추천 수와 쉬는 요일을 맞힌 수, 화면은 `home.py:119`와 `static/plan.js:104` |
+| API 응답으로 핵심 결과를 만듦 | `fetch.py:111` 질문별 AI 답, `fetch_answers.py:26` 답 원문, `analyze.py:62` 장소마다 추천 수와 쉬는 요일을 맞힌 수, 화면은 `home.py:117`와 `static/plan.js:104` |
 | 다른 데이터·기능과 엮음 | `visit.py:16` 공식 휴관일, `home.py:27` 관광공사 30일 예보, `static/plan.js:171` 30일 달력, `static/plan.js:119` 캘린더 파일 |
 | 이 서비스가 아니면 몰랐던 사실 | `data/answer_labels.json` 문장별 판정, `closed_days.py:16` 최저일과 휴관일, 화면은 `/method/` |
 | 넣은 것에 따라 결과가 바뀜 | `static/plan.js:12` 장소 찾기, `static/plan.js:141` 글 위 도장, `static/plan.js:88` 날짜 고르기 |
 | 결과로 이어서 할 일 | `static/plan.js:186` 날짜 바꾸기·길찾기, `static/plan.js:297` 그림으로 보내기, `static/plan.js:113` AI에게 되묻기, `static/plan.js:285` 일정 보내기 |
-| 다시 찾아올 이유 | `build.py:542` 주말 예보 구독, `static/plan.js:63` 저장한 일정의 바뀐 것, `static/app.js:137` 저장한 장소의 지난번 비교 |
-| 붙여넣은 글을 보내지 않음 | `static/load.js`가 `plan.json` 하나만 받고 화면에는 `textContent`로만 넣음. 시험 `tests/test_plan.py:155` |
-| 빈 결과·느린 응답·오류 | 받기와 안내만 모은 `static/load.js`(3초 넘으면 느리다고 알림, 15초·오류·빈 자료면 다시 불러오기 단추). 문구는 첫 HTML의 `#net`(`home.py:219`). `static/plan.js:241` 장소를 못 찾음, `static/plan.js:218` 예보 없음, `build.py:187` 서울시 장애, `build.py:192` GenRank 장애. 시험 `tests/test_plan.py:279`, 실제 화면은 `docs/screens.png` 아랫줄 |
+| 다시 찾아올 이유 | `build.py:584` 주말 예보 구독, `static/plan.js:63` 저장한 일정의 바뀐 것, `static/app.js:137` 저장한 장소의 지난번 비교 |
+| 붙여넣은 글을 보내지 않음 | 브라우저는 `plan.json` 하나만 받고 화면에는 `textContent`로만 넣음. 시험 `tests/test_plan.py:169` |
+| 빈 결과·느린 응답·오류 | `build.py:66` 받기와 안내(첫 HTML 안에 들어감), 문구는 `home.py:217`, `static/plan.js:241` 못 찾음, `static/plan.js:218` 예보 없음, `build.py:227` 서울시 장애, `build.py:232` GenRank 장애, 시험 `tests/test_plan.py:294`. 상황별 문구는 위 "느리거나 비었거나 실패했을 때" |
 | 응답 저장·주간 갱신 | `fetch.py:71` 측정 주별 저장, `fetch.py:104` 새 주 확인 |
-| 디자인 | `static/style.css:3` 색 토큰, `static/style.css:26`부터 휴대폰 첫 화면(도장, 달력, 목록 순서대로), `tests/test_all.py:212` 흔한 AI 디자인이 없는지 시험, `tests/layout_check.py` 네 가지 폭, `tests/phone_report.py`가 잰 휴대폰 값과 화면 여섯 장(`docs/phone.md`) |
-| 검색 노출 | 정적 생성, 페이지마다 title·description·og:image(`build.py:65`), 장소 46·질문 59개 개별 주소, JSON-LD, sitemap |
-| GenRank.com 연결 | 결과의 장소마다 "GenRank.com: AI 5곳이 29번 추천"처럼 그 장소 페이지로 가는 링크(`home.py:152`), `/places/`와 `/method/` 표의 장소마다 링크, 모든 페이지의 출처 줄에 카테고리 링크(`build.py:105`), 예시와 `/method/`에 질문 링크와 측정 주 |
+| 디자인 | `static/style.css:3` 색 토큰, `static/home.css` 휴대폰 첫 화면(도장, 달력, 900px 두 칸. 첫 HTML의 `<style>`에 그대로 들어감), `tests/test_all.py:212` 흔한 AI 디자인이 없는지 시험, `tests/layout_check.py` 네 가지 폭, `tests/phone_report.py`가 잰 휴대폰 값과 화면 여섯 장(`docs/phone.md`) |
+| 검색 노출 | 정적 생성, 페이지마다 title·description·og:image(`build.py:106`), 장소 46·질문 59개 개별 주소, JSON-LD, sitemap |
+| GenRank.com 연결 | 결과의 장소마다 "GenRank.com: AI 5곳이 29번 추천"처럼 그 장소 페이지로 가는 링크(`home.py:150`), `/places/`와 `/method/` 표의 장소마다 링크, 모든 페이지의 출처 줄에 카테고리 링크(`build.py:146`), 예시와 `/method/`에 질문 링크와 측정 주 |
 | API 키 | 환경변수·`.env`에서만 읽음, `tests/test_all.py:199` |
 
 ## 참고한 수상작 (오픈데이터·실시간 데이터 대회)
@@ -128,7 +158,7 @@ FAULT="genrank=500,seoul=timeout" python fetch.py   # 장애 주입: 지난 값 
 - 30일 막대: 평일은 옅은 회색, 주말은 먹색, 주말 중 가장 덜 몰릴 날만 초록에 테두리. 색을 늘리지 않고 혼잡 4단계 색을 그대로 씀
 - 첫 화면의 주인공은 종이에 옮긴 AI 답과 붉은 도장. 도장은 열 때 한 번 찍히고, 움직임을 줄인 기기에서는 바로 보임. 나머지는 상자 없이 굵은 선으로 입력, 결과, 찾은 사실을 나눔
 - **휴대폰(390px)**: 첫 화면 길이 2,364px(이전 약 13,800px). 30일 달력은 7칸에 높이 44px라 엄지로 누를 수 있음. 장소마다 이름과 상태, AI 추천 수, 휴관 규칙, 집중률을 쌓고 길찾기는 오른쪽. 900px가 넘으면 왼쪽에 입력, 오른쪽에 결과. `tests/layout_check.py`로 360·390·768·1280px의 8개 페이지에서 가로 넘침 0, 콘솔 오류 0, 36px 미만 버튼 0을 확인
-- 속도: 첫 화면은 지도를 부르지 않음. 요청 5개, 받는 자원 101KB(390px, 캐시 없음, 로컬에서 3회 측정)
+- 속도: 첫 화면은 지도를 부르지 않음. 요청 4개, 받는 자원 95KB(390px, 캐시 없음, 로컬에서 3회 측정)
 
 ## 만든 과정
 
@@ -151,7 +181,8 @@ FAULT="genrank=500,seoul=timeout" python fetch.py   # 장애 주입: 지난 값 
 | 4차 | 66.0 | 121곳 비교 | 동선이 다른 참가작과 겹친다는 평 → 동선은 질문 페이지에 접어 두고 비교를 첫 화면으로 |
 | 5차 | 68.2 | 관광공사 30일 예측 | AI 추천에 혼잡도를 더한 형식이 흔하다는 평 → "대신 갈 곳" |
 | 6차 | 67.9 | 휴관일 도장, 날짜 옮기기 | GenRank.com 데이터가 핵심 결과에 덜 보인다는 평 → 넣은 장소마다 AI 추천 수와 쉬는 요일을 맞힌 수, 30일 달력, 그림으로 보내기, 느린 응답 안내 |
-| 7차 | 69.2 | 장소마다 GenRank.com 집계, 30일 달력, 느린 응답 안내 | 오류 안내를 코드에서 찾을 수 없다는 평 → 받기와 안내를 `static/load.js`로 분리, 링크 글자에 GenRank.com 표시 |
+| 7차 | 69.2 | 장소마다 GenRank.com 집계, 30일 달력, 느린 응답 안내 | 오류 안내를 코드에서 찾을 수 없다는 평 → 받기와 안내를 따로 분리, 링크 글자에 GenRank.com 표시 |
+| 8차 | 70.6 | 장소 링크에 GenRank.com 표시, 안내 코드 분리 | 분리한 파일을 읽지 못했다는 평 → 받기·안내 코드와 첫 화면 스타일을 첫 HTML 안으로, 상황별 문구를 README에 |
 
 **5차 뒤에 첫 화면을 새로 만들었습니다.** "대신 갈 곳"은 롯데월드타워 대신 방이동 생태경관 보전지역처럼 어색한 짝을 냈고, 서로 견줄 수 없는 집중률을 견주고 있었습니다. 그래서 같은 장소의 날짜 비교와 휴관일로 바꿨습니다. 만들기 전에 AI 답이 휴관일을 정말 빠뜨리는지 원문으로 먼저 확인했습니다.
 

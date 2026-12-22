@@ -62,6 +62,47 @@ def q_url(slug):
     return '/q/' + slug
 
 
+# 첫 화면 HTML에 그대로 들어가는 자료 받기 코드. 안내 문구는 #net 의 data-slow, data-fail(home.py).
+LOAD_JS = '''// 자료(plan.json) 받기와 화면 안내. 문구는 첫 HTML의 #net 에 적혀 있다(data-slow, data-fail).
+//   3초가 넘으면   → "연결이 느려 조금 걸립니다"
+//   15초, 오류, 끊김 → "받지 못했습니다" + [다시 불러오기]
+//   받고 나면      → 안내를 지우고 결과를 보여 준다
+// 붙여 넣은 글은 보내지 않는다. 받는 파일은 plan.json 하나다.
+(function (root) {
+  var SLOW_MS = 3000, STOP_MS = 15000;
+
+  // #net 에 안내를 적는다. retry 가 있으면 다시 불러오기 단추를 붙인다.
+  root.bumbimTell = function (net, text, retry) {
+    net.textContent = text;
+    net.hidden = !text;
+    if (!retry) return;
+    var b = net.ownerDocument.createElement('button');
+    b.type = 'button'; b.id = 'retry'; b.className = 'btn'; b.textContent = '다시 불러오기';
+    b.addEventListener('click', retry);
+    net.appendChild(b);
+  };
+
+  // onState('loading' | 'failed'), onData(자료)
+  root.bumbimLoad = function load(url, net, onState, onData) {
+    var ac = root.AbortController ? new AbortController() : null, tell = root.bumbimTell;
+    var slow = setTimeout(function () { tell(net, net.dataset.slow); }, SLOW_MS);
+    var stop = setTimeout(function () { if (ac) ac.abort(); }, STOP_MS);
+    function end() { clearTimeout(slow); clearTimeout(stop); }
+    tell(net, ''); onState('loading');
+    fetch(url, ac ? { signal: ac.signal } : {}).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (d) {
+      if (!d.places || !d.places.length) throw new Error('빈 자료');
+      end(); tell(net, ''); return d;
+    }).catch(function () {
+      end(); tell(net, net.dataset.fail, function () { load(url, net, onState, onData); }); onState('failed');
+    }).then(function (d) { if (d) onData(d); });
+  };
+})(window);
+'''
+
+
 def page(title, desc, path, body, og='og/index.png', extra_head=''):
     url = SITE + path
     return f'''<!doctype html>
@@ -179,7 +220,6 @@ def build():
     shutil.copy(os.path.join(HERE, 'static', 'style.css'), DIST)
     shutil.copy(os.path.join(HERE, 'static', 'app.js'), DIST)
     shutil.copy(os.path.join(HERE, 'static', 'plan.js'), DIST)
-    shutil.copy(os.path.join(HERE, 'static', 'load.js'), DIST)
     open(os.path.join(DIST, '.nojekyll'), 'w').close()
 
     ci = snap['crowd_info']
@@ -355,7 +395,8 @@ def build():
     # ── 첫 화면: 붙여넣기 → 쉬는 날 → 덜 몰리는 날 (home.py, static/plan.js)
     kpath = os.path.join(DATA, 'knto.json')
     kall = json.load(open(kpath, encoding='utf-8')) if os.path.exists(kpath) else {}
-    pdata = home.plan_data(kall, snap, now_dt.date(), SITE)
+    plan_day = max(now_dt.date(), dt.date.fromisoformat((ci.get('tried_at') or snap['built_at'])[:10]))   # 서울시 서버가 멈춰 있어도 달력은 오늘부터
+    pdata = home.plan_data(kall, snap, plan_day, SITE)
     json.dump(pdata, open(os.path.join(DIST, 'plan.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     examples = json.load(open(os.path.join(HERE, 'data', 'examples.json'), encoding='utf-8'))
     ans = json.load(open(os.path.join(HERE, 'data', 'answers_closed.json'), encoding='utf-8'))
@@ -363,10 +404,11 @@ def build():
     warn = '' if gi.get('ok', True) else f'<p class="warn" role="status">GenRank.com API가 응답하지 않아 측정 주 {e(snap["week_start"])}에 받아 둔 AI 답으로 보여 줍니다.</p>'
     if not kall:
         warn += '<p class="warn" role="status">한국관광공사 예보를 받지 못했습니다. 휴관일은 그대로 확인할 수 있고 덜 몰리는 날은 보여 주지 못합니다.</p>'
-    body = home.render(SITE, snap, pdata, examples, ans, kfind, len(qlist), warn) + footer(snap)
+    body = home.render(SITE, snap, pdata, examples, ans, kfind, len(qlist), warn, LOAD_JS) + footer(snap)
+    first_css = open(os.path.join(HERE, 'static', 'home.css'), encoding='utf-8').read()   # 도장·달력 스타일은 HTML 안에 넣어 먼저 그린다
     open(os.path.join(DIST, 'index.html'), 'w', encoding='utf-8').write(
         page('AI가 추천한 서울, 그날 문 여나요? | 붐빔예보',
-             'AI에게 받은 서울 나들이 답을 붙여 넣으면 쉬는 곳을 찾고 같은 곳이 덜 몰리는 날로 일정을 옮겨 줍니다.', '/', body))
+             'AI에게 받은 서울 나들이 답을 붙여 넣으면 쉬는 곳을 찾고 같은 곳이 덜 몰리는 날로 일정을 옮겨 줍니다.', '/', body, extra_head=f'<style>\n{first_css}</style>'))
     for d_, title, desc_, b_ in [
             ('places', f'서울 {len(pdata["places"])}곳 휴관일 | 붐빔예보', '경복궁은 화요일, 창덕궁은 월요일. 공식 안내에서 읽은 서울 명소의 휴관일과 출처.', home.places_page(SITE, pdata)),
             ('method', '어떻게 셌나: AI 답과 휴관일 | 붐빔예보', 'AI 답 원문에서 휴관일을 말했는지 센 방법과 한계, 같은 장소의 날짜 비교 결과.', home.method_page(SITE, ans, kfind, snap)),

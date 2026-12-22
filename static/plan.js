@@ -355,7 +355,7 @@
     var ok = store({ d: D.days[cur.i], t: new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), p: cur.ps.map(function (p) { return { n: p.n, c: p.c[cur.i], r: p.r ? p.r[cur.i] : null }; }) });
     $('kept').textContent = ok ? '이 브라우저에 저장했습니다. 다시 열면 휴관일과 집중률이 바뀌었는지 맨 위에 보여 줍니다.' : '이 브라우저에는 저장할 수 없습니다.'; $('kept').hidden = false;
   });
-  // 자료 받기, 느림·실패 안내, 다시 불러오기는 static/load.js
+  // 자료 받기, 느림·실패 안내, 다시 불러오기는 build.py 의 LOAD_JS(첫 HTML 안)
   function tell(t) { root.bumbimTell(net, t); }
   root.bumbimLoad(root.PLAN_URL, net, function (state) {
     failed = state === 'failed'; if (failed && waiting) run(false);

@@ -212,14 +212,14 @@ class SecretTest(unittest.TestCase):
 class DesignTest(unittest.TestCase):
     """흔한 AI 디자인(그라데이션, 빛나는 그림자·유리 효과, 한쪽 색 띠 카드, 이모지 아이콘)을 쓰지 않았는지 코드로 확인"""
     def test_no_common_ai_design(self):
-        css = open(os.path.join(APP, 'static', 'style.css'), encoding='utf-8').read()
+        css = ''.join(open(os.path.join(APP, 'static', n), encoding='utf-8').read() for n in ('style.css', 'home.css'))
         for bad in ['gradient', 'box-shadow', 'backdrop-filter', 'border-left', 'text-shadow']:
             self.assertNotIn(bad, css, bad)
         # 색 토큰은 종이·먹·회색·선 4개 + 혼잡 4단계 4개
         tokens = re.findall(r'--(paper|ink|soft|line|l0|l1|l2|l3):\s*(#[0-9a-f]{6})', css)
         self.assertEqual(len(tokens), 8)
         emoji = re.compile('[\U0001F300-\U0001FAFF\u2600-\u27BF]')
-        for name in ['build.py', 'home.py', os.path.join('static', 'plan.js'), os.path.join('static', 'load.js'), os.path.join('static', 'app.js'), os.path.join('static', 'style.css')]:
+        for name in ['build.py', 'home.py', os.path.join('static', 'plan.js'), os.path.join('static', 'home.css'), os.path.join('static', 'app.js'), os.path.join('static', 'style.css')]:
             self.assertIsNone(emoji.search(open(os.path.join(APP, name), encoding='utf-8').read()), name)
 
 

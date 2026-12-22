@@ -100,6 +100,20 @@ class Quiet(SimpleHTTPRequestHandler):
 
 
 @needs_data
+class ShortForecastTest(unittest.TestCase):
+    def test_thirty_days_even_if_forecast_is_short(self):
+        """예보가 이틀 모자라도 달력은 30일이고, 그날은 휴관일만 있다."""
+        d = data(); snap = json.load(open(os.path.join(APP, 'data', 'snapshot.json'), encoding='utf-8'))
+        kall = json.load(open(os.path.join(APP, 'data', 'knto.json'), encoding='utf-8'))
+        last = max(x for v in kall.values() for x, _ in v['days'])
+        start = dt.datetime.strptime(last, '%Y%m%d').date() - dt.timedelta(days=27)
+        p = home.plan_data(kall, snap, start, 'http://x'); c = next(x for x in p['places'] if x['n'] == '창덕궁')
+        self.assertEqual((len(d['days']), len(p['days']), len(c['c'])), (30, 30, 30))
+        self.assertEqual(c['r'][28:], [None, None])
+        self.assertNotIn(None, c['c'])
+        self.assertLess(home.best_day(p, [c], 0, False), 28)
+
+
 class BrowserTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -249,7 +263,8 @@ class BrowserTest(unittest.TestCase):
 
     def test_calendar(self):
         self.paste('창덕궁')
-        d = data(); c = next(p for p in d['places'] if p['n'] == '창덕궁')['c']
+        d = json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8')); c = next(p for p in d['places'] if p['n'] == '창덕궁')['c']
+        self.assertEqual(len(c), 30)
         self.assertEqual(self.pg.locator('.cal .d').count(), len(c))
         self.assertEqual(self.pg.locator('.cal .d.shut').count(), sum(c))
         k = c.index(1, 1)

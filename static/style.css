@@ -23,34 +23,6 @@ h2 { font-size: 19px; margin: 28px 0 10px; padding-top: 10px; border-top: 1px so
 
 .warn { background: #fff3cd; border: 1.5px solid var(--ink); padding: 10px 12px; margin: 16px 0; }
 
-/* ── 첫 화면. 390px 휴대폰을 먼저 정하고 900px부터 두 칸으로 넓힌다 ──
-   순서: 도장 찍힌 답 → 붙여넣기 → 30일 달력 → 장소 목록 → 이어서 할 일
-   엄지로 누르는 칸은 40px 이상, 달력은 7칸에 44px. 붉은색은 쉬는 날에만 쓴다. 잰 값: docs/phone.md ── */
-/* 첫 장면: AI 답 위에 쉬는 날 도장 */
-.scene { padding: 14px 0 0; scroll-margin-top: 8px; }
-.scene .note { margin: 6px 0 0; }
-.scene .who { margin: 0 0 4px; font-size: 14px; color: var(--soft); }
-.scene h2 { margin: 0 0 12px; font-size: clamp(24px, 6.4vw, 34px); line-height: 1.25; letter-spacing: -.02em; }
-.scene h2 b { color: var(--l3); white-space: nowrap; }
-.paper { background: #fffdf7; border: 1.5px solid var(--ink); padding: 4px 16px; }
-.paper p { display: flow-root; margin: 0; padding: 9px 0; font-size: 16px; line-height: 1.5; border-bottom: 1px solid var(--line); }
-.paper p:last-child { border-bottom: 0; }
-.told { margin: 10px 0 0; font-size: 16px; line-height: 1.5; }
-.told b { color: var(--l3); font-size: 1.2em; }
-.told:empty { display: none; }
-.hit { font-weight: 800; font-size: 1.12em; }
-.hit.shut { color: var(--l3); }
-.stamp {
-  float: right; clear: right; margin: 5px 4px 5px 14px; padding: 3px 9px 4px; border: 3px solid var(--l3); outline: 1px solid var(--l3); outline-offset: 2px;
-  color: var(--l3); font-size: 21px; font-weight: 800; line-height: 1.1; text-align: center; transform: rotate(-6deg); white-space: nowrap;
-}
-.stamp small { display: block; font-size: 12px; font-weight: 700; }
-.paper p:nth-child(even) .stamp { transform: rotate(4deg); }
-@media (prefers-reduced-motion: no-preference) {
-  .stamp { animation: stamp .24s cubic-bezier(.2, .9, .3, 1) backwards .25s; }
-  .paper p:nth-child(2) .stamp { animation-delay: .4s; } .paper p:nth-child(3) .stamp { animation-delay: .55s; } .paper p:nth-child(n+4) .stamp { animation-delay: .7s; }
-}
-@keyframes stamp { from { opacity: 0; scale: 1.7; } }
 .saved { margin: 16px 0 0; padding: 12px 14px; border: 1.5px solid var(--ink); }
 .saved h2 { margin: 0 0 4px; font-size: 18px; } .saved p { margin: 0; font-size: 14px; color: var(--soft); }
 .saved ul { margin: 6px 0 0; padding-left: 18px; font-weight: 700; } .saved .btn { margin: 10px 8px 0 0; }
@@ -88,21 +60,6 @@ textarea {
 .pd { font-size: 13px; color: var(--soft); }
 .pc { font-size: 13px; font-variant-numeric: tabular-nums; }
 .plan .btn { grid-column: 2; grid-row: 1 / span 4; }
-/* 30일 달력: 쉬는 곳이 있는 날만 붉은 글자, 고른 날은 먹색으로 채움, 권하는 날은 초록 테두리 */
-.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin: 4px 0 14px; }
-.cal .wd { font-size: 13px; color: var(--soft); text-align: center; }
-.cal .d { font: inherit; color: var(--ink); background: #fffdf7; border: 0; border-radius: 0; padding: 4px 0 3px; min-height: 44px; cursor: pointer; text-align: center; line-height: 1.2; display: grid; align-content: center; }
-.cal .d b { display: block; font-size: 16px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.cal .d i:empty { display: none; }
-.cal .d i { display: block; font-style: normal; font-size: 12px; font-weight: 700; min-height: 14px; }
-.cal .d.shut { background: #f9e4dc; }
-.cal .d.shut i { color: #a82620; }
-.cal .d.best { outline: 3px solid var(--l0); outline-offset: -3px; }
-.cal .d.best i { color: #216a44; }
-.cal .d.sel, .cal .d.sel i { background: var(--ink); color: #fffdf7; }
-.cal .d:hover:not(.sel) { background: #e7e2d6; }
-.cal .d:disabled { opacity: .45; cursor: default; }
-.cal .d:focus-visible { outline: 3px solid var(--l2); outline-offset: 1px; }
 .pm { font-size: 13.5px; letter-spacing: -.01em; }
 .tag { display: inline-block; font-size: 13px; font-weight: 700; }
 .tag.shut { background: var(--l3); color: #fff; padding: 1px 8px; }
@@ -124,14 +81,6 @@ textarea {
 .links a:hover { text-decoration: underline; }
 .rules { padding-left: 18px; }
 .prose p, .prose li { max-width: 44em; }
-@media (min-width: 900px) {
-  .home { display: grid; grid-template-columns: 400px minmax(0, 1fr); column-gap: 56px; align-items: start; }
-  .saved { grid-column: 1 / -1; }
-  #plan { grid-column: 1; grid-row: 2; border-bottom: 0; }
-  .scene, .res, .acts { grid-column: 2; }
-  .saved { grid-row: 1; } .scene { grid-row: 2; } .res { grid-row: 3; } .acts { grid-row: 4; } .fact { grid-column: 1; grid-row: 3 / span 2; margin-top: 20px; } .links { grid-column: 1 / -1; grid-row: 5; }
-  .links { column-gap: 56px; }
-}
 
 /* 조건 */
 .ctl { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 18px 0 12px; }
