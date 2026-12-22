@@ -198,6 +198,13 @@ class BrowserTest(unittest.TestCase):
         self.paste('부산 해운대')
         self.assertFalse(self.pg.is_visible('#scene'))
 
+    def test_wide_screen_nothing_overlaps(self):
+        self.pg.set_viewport_size({'width': 1280, 'height': 720})
+        for y in (0, 500, 900, 5000):
+            self.pg.evaluate(f'scrollTo(0,{y})')
+            a, b = (self.pg.locator(q).bounding_box() for q in ('#plan', '.fact'))
+            self.assertLessEqual(a['y'] + a['height'], b['y'], y)
+
     def test_no_pointless_move(self):
         d = data(); p = [x for x in d['places'] if x['n'] == '경복궁']
         i = next(k for k in range(1, 30) if p[0]['c'][k] == 0 and not home.better(p, k, home.best_day(d, p, k, True)) and dt.date.fromisoformat(d['days'][k]).weekday() < 5)

@@ -237,7 +237,7 @@ textarea {
 @media (min-width: 900px) {
   .home { display: grid; grid-template-columns: 400px minmax(0, 1fr); column-gap: 56px; align-items: start; }
   .saved { grid-column: 1 / -1; }
-  #plan { grid-column: 1; grid-row: 2 / span 3; border-bottom: 0; position: sticky; top: 0; }
+  #plan { grid-column: 1; grid-row: 2 / span 3; border-bottom: 0; }
   .scene, .res, .acts { grid-column: 2; }
   .saved { grid-row: 1; } .scene { grid-row: 2; } .res { grid-row: 3; } .acts { grid-row: 4; } .fact { grid-row: 5; } .links { grid-row: 6; }
   .fact, .links { grid-column: 1 / -1; }

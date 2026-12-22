@@ -2,7 +2,7 @@
 
 **AI가 추천한 서울, 그날 문 여나요?** AI에게 받은 나들이 답을 붙여 넣으면 그날 쉬는 곳을 찾고 같은 곳이 덜 몰리는 날로 일정을 옮겨 줍니다. GenRank.com의 AI 답 원문, 각 기관의 공식 휴관일, 한국관광공사 30일 집중률 예측을 엮었습니다.
 
-서비스: https://wevva.github.io/bumbim/ · 시연 영상(이전 화면): https://youtu.be/MdMhKxYug6g
+서비스: https://wevva.github.io/bumbim/ · 시연 영상(57초): https://youtu.be/EXp6nyLrVZs
 
 **찾은 사실 (2026-12-22 계산)**: 2026년 11월 29일부터 4주 동안 나온 AI 답 1,259건은 요일을 정해 쉬는 서울 장소를 315번 추천했습니다. 쉬는 요일을 맞게 말한 것은 **20번**, 다른 요일로 말한 것은 4번입니다. 한산한 날만 골라도 안전하지 않습니다. 이런 곳 19곳 중 14곳은 앞으로 30일 평일 가운데 예보가 가장 낮은 날이 쉬는 날입니다.
 
@@ -70,7 +70,7 @@ python build.py                  # dist/ 정적 사이트 (첫 HTML에 본문)
 python -m http.server -d dist 8765
 python deploy.py                 # 받기 + 만들기 + gh-pages 배포 (매시간 예약 실행)
 python fetch_answers.py && python analyze.py   # AI 답 원문 4주치를 받아 휴관일 언급 다시 세기
-python -m unittest discover -s tests -v   # 시험 27개 (외부 요청은 글꼴 CDN뿐, test_plan 일부는 받은 데이터 필요)
+python -m unittest discover -s tests -v   # 시험 28개 (외부 요청은 글꼴 CDN뿐, test_plan 일부는 받은 데이터 필요)
 python tests/layout_check.py              # 폭 360/390/768/1280 넘침·콘솔 오류·버튼 크기·첫 화면 속도
 FAULT="genrank=500,seoul=timeout" python fetch.py   # 장애 주입: 지난 값 사용·화면 안내 확인
 ```
