@@ -178,3 +178,8 @@ main > .gap:first-of-type, .gap { border: 2px solid var(--ink); padding: 14px 16
 .days li small.r { left: auto; right: 0; }
 .now-h { margin-top: 14px; }
 .wk h4 { margin: 10px 0 4px; font-size: 15px; }
+
+.back-again { margin: 22px 0; }
+.back-again ol { padding-left: 20px; }
+.back-again li { margin: 8px 0; line-height: 1.6; }
+.back-again .btn { margin: 6px 0 0; display: inline-block; }

@@ -254,7 +254,7 @@ def build():
 {f'<span class="src">AI가 말한 이름: {gr_link(ent_url(top_e["slug"]), top_e["name"])} · {gr_link("/c/" + top_e["best_cat"], CAT_NAME.get(top_e["best_cat"], ""))} {top_e["rank"]}위</span>' if top_e else ''}
 </li>''')
 
-    # ── 첫 화면 맨 위: 지금 바로 할 일(AI 5곳 이상 추천 + 지금 여유) 와 오늘의 동선
+    # ── 첫 화면 맨 위: 지금 바로 할 일(AI 5곳 이상 추천 + 지금 여유), 누르면 바로 길찾기
     quick = [r for r in rows if r['n'] >= 5 and r['c'].get('level') == '여유'][:3]
     def why(cd):
         best_q = None
@@ -328,7 +328,9 @@ def build():
     wk_busy = sorted(wk_rows, key=lambda w: -w['rate'])[:5]
     wk_calm = sorted(wk_rows, key=lambda w: w['rate'])[:5]
     def wl(w):
-        return f'<li><a href="{SITE}/p/{w["cd"]}/">{e(w["name"])}</a> <span class="muted">집중률 {w["rate"]:.0f} · AI 답 {w["votes"]}건</span></li>'
+        ents = by_cd[w['cd']]['g']['entities']
+        src = (' · ' + gr_link(ent_url(ents[0]['slug']), 'GenRank.com')) if ents else ''
+        return f'<li><a href="{SITE}/p/{w["cd"]}/">{e(w["name"])}</a> <span class="muted">집중률 {w["rate"]:.0f} · AI 답 {w["votes"]}건{src}</span></li>'
     wk_label = f'{sat.month}월 {sat.day}일(토)~{(sat + dt.timedelta(days=1)).day}일(일)'
     wk_sec = '' if not wk_rows else f'''<div class="wk"><h3>이번 주말 {e(wk_label)} 예보(한국관광공사)</h3>
 <p>AI 답을 가장 많이 받은 10곳의 주말 예상 집중률 평균은 <b>{mean([w["rate"] for w in wk_top]):.0f}</b>, 나머지 AI 추천 장소 {len(wk_rest)}곳은 <b>{mean([w["rate"] for w in wk_rest]):.0f}</b>입니다.</p>
@@ -383,7 +385,12 @@ def build():
 {stale}
 {gap_sec}
 {hero}
-<p class="sub"><a class="btn" href="webcal://{SITE.split('://', 1)[1]}/feed.ics">주말 붐빔예보를 내 캘린더에 구독</a> <span class="muted">매주 금요일 저녁, 이번 주말 AI가 많이 보내는 곳과 덜 붐빌 곳이 캘린더에 들어옵니다.</span></p>
+<section class="back-again" aria-labelledby="again-h"><h2 id="again-h">주말마다 다시 열 이유</h2>
+<ol>
+<li><b>금요일 저녁 7시, 토·일 아침 9시</b>에 캘린더 알림으로 그 주말 예보가 옵니다. <a class="btn" href="webcal://{SITE.split('://', 1)[1]}/feed.ics">주말 붐빔예보 캘린더 구독</a></li>
+<li><b>내 장소</b>에 저장한 곳은 다시 열 때 "지난번 붐빔 → 지금 여유"처럼 바뀐 것부터 보여 줍니다.</li>
+<li>AI 답은 매주 새로 재고(측정 주 {e(snap["week_start"])}), 혼잡은 매시간, 관광공사 30일 예보는 매일 바뀝니다.</li>
+</ol></section>
 <section id="mine" class="mine" hidden aria-labelledby="mine-h"><h2 id="mine-h">내 장소</h2><ul id="mine-list"></ul></section>
 <section aria-labelledby="ask-h"><h2 id="ask-h">AI에게 이렇게 물으면</h2>
 <ol class="qs-grid">{''.join(qcards)}</ol>
