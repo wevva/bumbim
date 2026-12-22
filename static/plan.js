@@ -167,11 +167,11 @@
     return ['AI가 고치지 못했습니다', day + '에 쉬는 곳이 ' + (r.after > r.before ? r.before + '곳에서 ' + r.after + '곳으로 늘었습니다.' : '그대로 ' + r.after + '곳입니다.')];
   }
   function icsText(t) { return t.replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\n/g, '\\n'); }
-  function ics(iso, title, desc, url, stamp) {
+  function ics(iso, title, desc, url, stamp, alarm) {
     var p = parts(iso), n = new Date(Date.UTC(p[0], p[1] - 1, p[2] + 1)).toISOString().slice(0, 10).replace(/-/g, '');
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//bumbim//KO', 'BEGIN:VEVENT', 'UID:plan-' + iso + '-' + stamp + '@wevva.github.io', 'DTSTAMP:' + stamp,
       'DTSTART;VALUE=DATE:' + iso.replace(/-/g, ''), 'DTEND;VALUE=DATE:' + n, 'SUMMARY:' + icsText(title), 'DESCRIPTION:' + icsText(desc), 'URL:' + url,
-      'BEGIN:VALARM', 'TRIGGER:-PT4H', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsText('내일 나들이, 휴관 공지를 한 번 더 확인하세요'), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n') + '\r\n';
+      'BEGIN:VALARM', 'TRIGGER:-PT4H', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsText(alarm || '내일 나들이, 휴관 공지를 한 번 더 확인하세요'), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n') + '\r\n';
   }
   var api = { slipHits: slipHits, find: find, spans: spans, windows: windows, changes: changes, score: score, better: better, bestDay: bestDay, lower: lower, dayKo: dayKo, ics: ics, told: told, placeTold: placeTold, askText: askText, saidDays: saidDays, findDay: findDay, compare: compare, verdict: verdict };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
@@ -217,11 +217,58 @@
   var AI = ['ChatGPT', 'Claude', 'Gemini', '구글 AI 개요', '네이버 AI 브리핑', '네이버 AI탭'], SHORT = ['ChatGPT', 'Claude', 'Gemini', '구글', '네이버', 'AI탭'], QKEY = 'bumbim.q';
   var doors = { q: '', at: {} };
   function curQ() { return D.qs.filter(function (q) { return q.s === qsel.value; })[0]; }
+  // 장소 하나 = 문 하나 (home.py door_list, doors_html, knock_html 과 같은 규칙)
+  var knocked = -1, shown = {}, eachOpen = false;
+  function doorList(q) {
+    var c = {}; q.a.forEach(function (a) { a[2].forEach(function (x) { c[x] = (c[x] || 0) + 1; }); });
+    return { c: c, ls: Object.keys(c).map(Number).sort(function (x, y) { return !D.places[x].src - !D.places[y].src || c[y] - c[x] || x - y; }).slice(0, 6) };
+  }
+  function knockBox(x, i) {
+    var p = D.places[x], c = p.c[i], box = el('div', 'knock'), a = el('p'), b = el('p', 'kt'), pt = placeTold(p), k = -1;
+    box.id = 'knock'; box.setAttribute('aria-live', 'polite');
+    if (c === 1) for (var n = i + 1; n < D.days.length && k < 0; n++) if (p.c[n] === 0) k = n;
+    a.appendChild(el('b', '', p.n)); a.append(', ' + (c === 1 ? dayKo(D.days[i]) + '에는 쉽니다' + (k >= 0 ? '. 가장 가까운 여는 날은 ' + dayKo(D.days[k]) : '') : c === null ? '휴관일을 확인하지 못했습니다' : p.o ? '정해진 휴관일이 없습니다' : dayKo(D.days[i]) + '에 엽니다') + '. ');
+    if (p.src) a.appendChild(link(p.src, p.t)); box.appendChild(a);
+    if (p.g) b.appendChild(link(p.g, pt[0])); else b.append(pt[0]); b.append(pt[1]); box.appendChild(b);
+    if (k >= 0) { var g = el('button', 'btn', '그날로'); g.type = 'button'; g.dataset.d = k; box.appendChild(g); }
+    else box.appendChild(link('https://map.naver.com/p/search/' + encodeURIComponent(p.n), '길찾기', 'btn'));
+    return box;
+  }
+  function doorRow(q, i) {
+    var r = doorList(q), box = el('div', 'doors'), was = shown.q === q.s ? shown.at : {}, now = {};
+    box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'AI가 추천한 곳의 문');
+    if (r.ls.indexOf(knocked) < 0) { knocked = r.ls.filter(function (x) { return D.places[x].c[i] === 1; })[0]; if (knocked === undefined) knocked = r.ls[0]; }
+    r.ls.forEach(function (x) {
+      var p = D.places[x], s = p.c[i], k = s === 1 ? 'shut' : s === null ? 'unk' : 'open', b = el('button', 'door ' + k + (x === knocked ? ' on' : '') + (was[x] && was[x] !== k ? ' turn' : '')), f = el('span', 'leaf');
+      now[x] = k; b.type = 'button'; b.dataset.p = x; b.setAttribute('aria-pressed', String(x === knocked));
+      b.setAttribute('aria-label', p.n + ', ' + (s === 1 ? '쉬는 날' : s === null ? '휴관일 확인 못 함' : '여는 날') + ', 답 ' + q.a.length + '건 중 ' + r.c[x] + '건이 추천');
+      f.appendChild(el('em', '', s === 1 ? '쉽니다' : s === null ? '모름' : '엽니다')); b.appendChild(el('b', '', p.n)); b.appendChild(f); b.appendChild(el('i', '', '답 ' + r.c[x] + '건')); box.appendChild(b);
+    });
+    shown = { q: q.s, at: now }; return box;
+  }
+  function freshText(q) {
+    var last = D.wk.length - 1, set = function (w) { var o = {}; q.a.forEach(function (a) { if (a[0] === w) a[2].forEach(function (x) { o[x] = 1; }); }); return o; }, now = set(last), old = set(last - 1);
+    var diff = function (a, b) { var v = Object.keys(a).map(Number).filter(function (x) { return !b[x]; }).sort(function (x, y) { return x - y; }); return v.length ? v.slice(0, 2).map(function (x) { return D.places[x].n; }).join(', ') + (v.length > 2 ? ' 외 ' + (v.length - 2) + '곳' : '') : ''; };
+    var a = diff(now, old), b = diff(old, now), t = [a && '새로 추천한 곳 ' + a, b && '빠진 곳 ' + b].filter(Boolean);
+    return t.length ? '이번 주 AI가 ' + t.join(' · ') : '이번 주 AI가 추천한 곳은 지난주와 같습니다';
+  }
+  function drawFresh() {
+    var q = curQ(), p = parts(D.wk[D.wk.length - 1]), nx = Date.UTC(p[0], p[1] - 1, p[2] + 7), n = Math.round((nx - Math.floor((Date.now() + 9 * 36e5) / 864e5) * 864e5) / 864e5), d = new Date(nx);
+    $('fresh').textContent = freshText(q); $('nextwk').textContent = '다음 답은 ' + (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 주' + (n > 0 ? ', ' + n + '일 남음' : '');
+  }
+  // 다음 측정 주에 같은 질문으로 돌아오는 알림
+  $('next').addEventListener('click', function () {
+    if (!D) { tell('휴관일을 받는 중입니다. 잠시 뒤 다시 눌러 주세요.'); return; }
+    var q = curQ(), p = parts(D.wk[D.wk.length - 1]), iso = new Date(Date.UTC(p[0], p[1] - 1, p[2] + 7)).toISOString().slice(0, 10), stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z', a = el('a');
+    a.href = URL.createObjectURL(new Blob([ics(iso, 'AI 새 답 확인: ' + q.t, '새로 추천한 곳과 쉬는 날을 봅니다.\n출처: GenRank.com', root.HOME_URL + '#q=' + q.s, stamp, 'AI의 새 답이 들어올 때입니다')], { type: 'text/calendar' }));
+    a.download = 'AI-새-답-' + iso + '.ics'; a.click(); store({ s: q.s, w: D.wk[D.wk.length - 1] }, QKEY); this.textContent = '담았습니다';
+  });
   function drawSlips() {
     var q = D && curQ(), i = D ? D.days.indexOf(day.value) : -1; if (!q || i < 0) return;
     var n = q.a.length, hit = slipHits(D, q, i), h = el('h2'), box = el('div', 'slips'), at = {}, week = el('div', 'week'), mon = i - (wday(D.days[i]) + 6) % 7, now = {};
     h.id = 'odds-h';
-    if (hit) { h.append(dayKo(D.days[i]) + '에 가면 AI 답 ' + n + '건 중 '); h.appendChild(el('b', '', hit + '건')); h.append('에 쉬는 곳이 있습니다'); }
+    if (hit === n) { h.append(dayKo(D.days[i]) + '에 가면 AI 답 '); h.appendChild(el('b', '', n + '건 모두')); h.append('에 쉬는 곳이 있습니다'); }
+    else if (hit) { h.append(dayKo(D.days[i]) + '에 가면 AI 답 ' + n + '건 중 '); h.appendChild(el('b', '', hit + '건')); h.append('에 쉬는 곳이 있습니다'); }
     else h.textContent = dayKo(D.days[i]) + ', AI 답 ' + n + '건에 쉬는 날로 확인된 곳은 없습니다';
     week.setAttribute('role', 'group'); week.setAttribute('aria-label', '이 주의 날마다 쉬는 곳이 나온 답 수');
     for (var k = mon; k < mon + 7; k++) {   // 고른 날이 든 주(월~일)
@@ -244,13 +291,21 @@
         b.setAttribute('aria-label', ai + ', ' + wk + ' 주, 장소 ' + v.length + '곳 중 ' + s + '곳 쉼'); box.appendChild(b);
       });
     });
-    slips.textContent = ''; slips.appendChild(h); slips.appendChild(week); slips.appendChild(box); doors = { q: q.s, at: now };
-    var note = el('p', 'note', '문 하나가 AI 답 하나, 누르면 그 답을 봅니다. ');
+    var all = el('details', 'all'), was = slips.querySelector('details'); all.open = !!(was && was.open); all.appendChild(el('summary', '', 'AI 6곳의 답 ' + n + '건 하나씩 보기')); all.appendChild(box);
+    slips.textContent = ''; slips.appendChild(h); slips.appendChild(week); slips.appendChild(doorRow(q, i)); slips.appendChild(knockBox(knocked, i)); slips.appendChild(all); drawFresh(); doors = { q: q.s, at: now };
+    var note = el('p', 'note', '답 ' + n + '건, 측정 주 ' + D.wk[0] + '~' + D.wk[D.wk.length - 1].slice(5) + ', ');
     note.appendChild(link('https://www.genrank.com/ko-kr/q/' + encodeURIComponent(q.s), 'GenRank.com 원문')); slips.appendChild(note);
   }
   slips.addEventListener('click', function (ev) {
+    var dr = ev.target.closest('[data-p]');
+    if (dr && D) {   // 똑똑
+      knocked = +dr.dataset.p; var j = D.days.indexOf(day.value); if (j < 0) return;
+      Array.prototype.forEach.call(slips.querySelectorAll('.door'), function (b) { b.classList.remove('knk'); b.classList.toggle('on', b === dr); b.setAttribute('aria-pressed', String(b === dr)); });
+      void dr.offsetWidth; dr.classList.add('knk'); if (root.navigator.vibrate) root.navigator.vibrate([25, 90, 25]);
+      slips.replaceChild(knockBox(knocked, j), $('knock')); return;
+    }
     var t = ev.target.closest('[data-d]');
-    if (t && D) { var d = t.dataset.d; day.value = D.days[d]; run(false); var f = slips.querySelector('[data-d="' + d + '"]'); if (f) f.focus({ preventScroll: true }); return; }
+    if (t && D) { var d = t.dataset.d; day.value = D.days[d]; run(false); var f = slips.querySelector('.week [data-d="' + d + '"]'); if (f) f.focus({ preventScroll: true }); return; }
     var b = ev.target.closest('[data-slip]'); if (!b || !D) return;
     var k = b.dataset.slip.split('-').map(Number), q = curQ(), a = q.a.filter(function (x) { return x[0] === k[0] && x[1] === k[1]; })[0];
     var ex = examples.filter(function (x) { return x.slug === q.s && x.week === D.wk[k[0]] && x.ai === AI[k[1]]; })[0];   // 발췌해 둔 답은 문장까지, 나머지는 장소 이름만
@@ -321,8 +376,10 @@
       li.appendChild(link('https://map.naver.com/p/search/' + encodeURIComponent(p.n), '길찾기', 'btn go'));
       ol.appendChild(li);
     });
-    res.appendChild(ol);
-    res.appendChild(el('p', 'note', 'GenRank.com은 AI 답 기록, 휴관일은 공식 안내로 갑니다. 집중률' + (j !== i ? '(고른 날 → 권하는 날)' : '') + '은 높을수록 몰립니다.' + (unk ? ' 휴관일을 확인하지 못한 ' + unk + '곳은 가기 전에 직접 확인하세요.' : '')));
+    var each = el('details', 'all each'); each.open = exnote.hidden || eachOpen; each.appendChild(el('summary', '', ps.length + '곳의 휴관일과 길찾기'));   // 내 답이면 펴 둔다
+    each.addEventListener('toggle', function () { eachOpen = each.open && !exnote.hidden; });
+    res.appendChild(each); each.appendChild(ol);
+    each.appendChild(el('p', 'note', 'GenRank.com은 AI 답 기록, 휴관일은 공식 안내로 갑니다. 집중률' + (j !== i ? '(고른 날 → 권하는 날)' : '') + '은 높을수록 몰립니다.' + (unk ? ' 휴관일을 확인하지 못한 ' + unk + '곳은 가기 전에 직접 확인하세요.' : '')));
     acts.hidden = false; $('kept').hidden = true; $('share').textContent = '일정 보내기'; $('ask').textContent = '1. 되물을 말 복사'; asked.hidden = true; $('card').textContent = '그림 보내기'; cur = { ps: ps, i: i, j: to };
   }
 
@@ -338,7 +395,7 @@
     if (!D) { waiting = true; say(failed ? '데이터를 불러오지 못했습니다' : '데이터를 불러오는 중입니다', failed ? '입력칸 아래의 다시 불러오기를 눌러 주세요. 붙여 넣은 글은 그대로 있습니다.' : '받는 대로 결과를 보여 줍니다.'); return; }
     if (!first) drawSlips();
     var sp = spans(txt.value, D.places), ps = sp.map(function (x) { return x.p; }), i = D.days.indexOf(day.value);
-    if (!txt.value.trim()) { say('붙여 넣은 글이 없습니다', 'AI에게 받은 답을 붙여 넣거나 맨 위 표에서 칸을 눌러 보세요.'); }
+    if (!txt.value.trim()) { say('붙여 넣은 글이 없습니다', 'AI에게 받은 답을 붙여 넣거나 맨 위 질문의 답을 하나 눌러 보세요.'); }
     else if (!ps.length) {
       say('아는 장소를 찾지 못했습니다', '서울 ' + D.places.length + '곳의 이름만 알아봅니다. 식당이나 다른 지역은 찾지 못합니다.');
       res.appendChild(link(root.HOME_URL + 'places/', '알아보는 장소 보기'));
@@ -368,7 +425,7 @@
     if (r.after && !round.weeks) { var b = el('button', 'btn', '또 되묻기'); b.type = 'button'; b.addEventListener('click', function () { ask(b); }); fixed.appendChild(b); }
     fixed.hidden = false;
   }
-  function askNote(t) { asked.textContent = t; asked.hidden = !t; }
+  function askNote(t) { asked.textContent = t; asked.hidden = !t; if (t) $('again').open = true; }
   // 되물을 말을 복사하고, 돌아와서 견줄 장소 이름과 날짜만 이 브라우저에 둔다.
   function ask(b) {
     if (!cur) return;
@@ -524,7 +581,7 @@
   root.bumbimLoad(root.PLAN_URL, net, function (state) {
     failed = state === 'failed'; if (failed && waiting) run(false);
   }, function (d) {
-    D = d; Array.prototype.forEach.call(slips.querySelectorAll('[data-slip]'), function (b) { doors.at[b.dataset.slip] = b.classList.contains('shut'); }); doors.q = qsel.querySelector('[selected]').value; drawSaved(); drawBack(); if (root.location.hash) fromHash(); if (qsel.value !== qsel.querySelector('[selected]').value) drawSlips();
+    D = d; Array.prototype.forEach.call(slips.querySelectorAll('[data-slip]'), function (b) { doors.at[b.dataset.slip] = b.classList.contains('shut'); }); doors.q = qsel.querySelector('[selected]').value; shown = { q: doors.q, at: {} }; Array.prototype.forEach.call(slips.querySelectorAll('.door'), function (b) { shown.at[b.dataset.p] = b.className.split(' ')[1]; if (b.classList.contains('on')) knocked = +b.dataset.p; }); drawFresh(); drawSaved(); drawBack(); if (root.location.hash) fromHash(); if (qsel.value !== qsel.querySelector('[selected]').value) drawSlips();
     if (!cur) run(false, !waiting && txt.value === txt.defaultValue && day.value === day.defaultValue);
   });
 })(typeof window !== 'undefined' ? window : this);

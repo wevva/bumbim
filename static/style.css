@@ -69,7 +69,7 @@ textarea {
 .acts[hidden] { display: none; }
 /* 되묻기 → 새 답 견주기 */
 .again { margin: 14px 0 0; padding-top: 12px; border-top: 2px solid var(--ink); }
-.again h2, .fixed h2 { margin: 0 0 4px; font-size: 21px; }
+.fixed h2 { margin: 0 0 4px; font-size: 21px; }
 .again p { margin: 0 0 6px; line-height: 1.5; } .again p b { color: var(--l3); }
 .two { display: grid; grid-template-columns: repeat(3, auto); gap: 6px; } .two .btn { margin: 0; padding: 8px 2px; font-size: 13px; letter-spacing: -.03em; text-align: center; }
 .again .note { margin: 8px 0 0; }
@@ -79,11 +79,6 @@ textarea {
 .fixed li { padding: 7px 0; border-bottom: 1px solid var(--line); } .fixed li b { font-size: 17px; margin-right: 8px; }
 .fixed .bad { color: var(--l3); font-weight: 700; }
 .fixed small { display: block; font-size: 13px; color: var(--soft); }
-.fact { margin: 14px 0 0; padding-top: 12px; border-top: 2px solid var(--ink); }
-.fact h2 { margin: 0 0 6px; font-size: 21px; }
-.fact .big { font-size: 16px; margin: 0 0 6px; }
-.fact .big b { font-size: 1.25em; }
-.fact p { margin: 0; }
 .links { margin-top: 16px; border-top: 1px solid var(--ink); display: grid; grid-template-columns: repeat(4, auto); column-gap: 10px; }
 .links a { display: block; padding: 10px 0; font-size: 14px; font-weight: 700; white-space: nowrap; letter-spacing: -.02em; text-decoration: none; }
 .links a:hover { text-decoration: underline; }

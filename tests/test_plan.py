@@ -184,8 +184,17 @@ class BrowserTest(unittest.TestCase):
         x = json.load(open(os.path.join(APP, 'data', 'examples.json'), encoding='utf-8'))[k]
         d = json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8'))
         self.pg.select_option('#qsel', x['slug'])
-        self.pg.click(f'[data-slip="{d["wk"].index(x["week"])}-{home.AI.index(x["ai"])}"]')
+        self.unfold(); self.pg.click(f'[data-slip="{d["wk"].index(x["week"])}-{home.AI.index(x["ai"])}"]')
+        self.pg.evaluate("document.querySelectorAll('details').forEach(d => d.open = false)")
         self.assertEqual(self.pg.input_value('#txt'), x['text'])
+
+    def sent(self, n=0):
+        """n번째 뒤로 나간 요청. 새 글자가 나올 때 받는 글꼴 조각만 뺀다."""
+        return [r for r in self.reqs[n:] if not (r[0] == 'GET' and r[2] is None and r[1].startswith('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@') and r[1].endswith('.woff2'))]
+
+    def unfold(self):
+        """접어 둔 답 표와 되묻기를 편다."""
+        self.pg.evaluate("document.querySelectorAll('details').forEach(d => d.open = true)")
 
     def paste(self, text):
         self.pg.fill('#txt', text)
@@ -262,7 +271,9 @@ class BrowserTest(unittest.TestCase):
         self.pg.set_viewport_size({'width': 1280, 'height': 720})
         for y in (0, 500, 900, 5000):
             self.pg.evaluate(f'scrollTo(0,{y})')
-            a, b = (self.pg.locator(q).bounding_box() for q in ('#plan', '.fact'))
+            o, c = (self.pg.locator(q).bounding_box() for q in ('.ask', '#scene'))
+            self.assertLess(abs(o['y'] - c['y']), 40)   # 두 칸이 같은 높이에서 시작
+            a, b = (self.pg.locator(q).bounding_box() for q in ('#plan', '.links'))
             self.assertLessEqual(a['y'] + a['height'], b['y'], y)
 
     def test_no_pointless_move(self):
@@ -326,7 +337,7 @@ class BrowserTest(unittest.TestCase):
         with self.pg.expect_download() as dl:
             self.pg.click('#card')
         self.assertEqual(open(dl.value.path(), 'rb').read(4), b'\x89PNG')
-        self.pg.click('#ask')
+        self.unfold(); self.pg.click('#ask')
         self.pg.wait_for_function("document.getElementById('ask').textContent === '복사했습니다'")
         t = self.pg.evaluate('navigator.clipboard.readText()')
         self.assertIn('창덕궁', t)
@@ -361,13 +372,13 @@ class BrowserTest(unittest.TestCase):
         d = json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8')); c = next(p for p in d['places'] if p['n'] == '창덕궁')['c']
         k = next(n for n, x in enumerate(c) if x == 1 and n > 1)
         clip = lambda t: self.pg.evaluate('t => navigator.clipboard.writeText(t)', t)
-        clip('아무 답'); self.pg.click('#newans')
+        clip('아무 답'); self.unfold(); self.pg.click('#newans')
         self.pg.wait_for_selector('#asked:not([hidden])')
         self.assertIn('먼저', self.pg.inner_text('#asked'))
         self.pg.fill('#day', d['days'][k]); self.paste('비밀메모 창덕궁과 덕수궁'); self.pg.click('#ask')
         self.pg.wait_for_function("localStorage.getItem('bumbim.ask')")
         self.assertNotIn('비밀메모', self.pg.evaluate('JSON.stringify(localStorage)'))
-        self.pg.click('#newans'); self.pg.wait_for_function("document.getElementById('asked').textContent.includes('아직 복사돼')")
+        self.unfold(); self.pg.click('#newans'); self.pg.wait_for_function("document.getElementById('asked').textContent.includes('아직 복사돼')")
         self.pg.reload(wait_until='networkidle')
         self.assertIn('창덕궁, 덕수궁', self.pg.inner_text('#saved'))
         y, m, day = map(int, d['days'][k].split('-'))
@@ -377,7 +388,7 @@ class BrowserTest(unittest.TestCase):
         for x in ('AI가 덜 고쳤습니다', '2곳에서 1곳', '또 쉬는 날', '화요일에 쉰다고 적음', '틀리게 적은 곳: 창덕궁', '답에서 뺌'):
             self.assertIn(x, t)
         self.pg.click('#fixed button'); self.pg.wait_for_timeout(100)
-        clip('덕수궁 돌담길과 성수동'); self.pg.click('#newans')
+        clip('덕수궁 돌담길과 성수동'); self.unfold(); self.pg.click('#newans')
         self.pg.wait_for_function("document.getElementById('fixed').textContent.includes('2 → 1 → 0')")
         self.assertIn('AI가 고쳤습니다', self.pg.inner_text('#fixed'))
         self.example(0)
@@ -389,7 +400,7 @@ class BrowserTest(unittest.TestCase):
         d = json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8'))
         i = d['days'].index(self.pg.input_value('#day')); by = {p['n']: p for p in d['places']}
         shut = [sum(by[x['name']]['c'][i] == 1 for x in visit.find(a[k]['text'])) for k in ('old', 'new')]
-        self.pg.click('#weeks')
+        self.unfold(); self.pg.click('#weeks')
         self.assertIn('지난주 %d곳, 이번 주 %d곳이 쉽니다' % tuple(shut), self.pg.inner_text('#fixed'))
         self.assertIn(a['old']['week'], self.pg.inner_text('#fixed'))
         self.assertIn(a['slug'], self.pg.get_attribute('#exnote a', 'href'))
@@ -405,14 +416,14 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.pg.locator('#slips .s.shut').count(), hit(i))
         self.pg.click(f'[data-day="{i + 1}"]')
         self.assertEqual(self.pg.locator('#slips .s.shut').count(), hit(i + 1))
-        self.pg.click(f'#slips [data-d="{i}"]')   # 주 단추로 되돌리면 달라진 문만 움직인다
+        self.pg.click(f'.week [data-d="{i}"]')   # 주 단추로 되돌리면 달라진 문만 움직인다
         self.assertEqual(self.pg.input_value('#day'), d['days'][i])
-        self.assertEqual(self.pg.locator('#slips .turn').count(), sum((any(d['places'][x]['c'][i] == 1 for x in a[2])) != (any(d['places'][x]['c'][i + 1] == 1 for x in a[2])) for a in q['a']))
-        self.assertEqual(self.pg.get_attribute(f'#slips [data-d="{i}"]', 'aria-pressed'), 'true')
-        a = q['a'][0]; self.pg.click(f'[data-slip="{a[0]}-{a[1]}"]')
+        self.assertEqual(self.pg.locator('#slips .s.turn').count(), sum((any(d['places'][x]['c'][i] == 1 for x in a[2])) != (any(d['places'][x]['c'][i + 1] == 1 for x in a[2])) for a in q['a']))
+        self.assertEqual(self.pg.get_attribute(f'.week [data-d="{i}"]', 'aria-pressed'), 'true')
+        a = q['a'][0]; self.unfold(); self.pg.click(f'[data-slip="{a[0]}-{a[1]}"]')
         self.assertEqual(sorted(self.pg.input_value('#txt').split('\n')), sorted(d['places'][x]['n'] for x in a[2]))
         self.assertIn(q['s'], self.pg.get_attribute('#exnote a', 'href'))
-        self.assertEqual((self.reqs[n:], self.errs), ([], []))
+        self.assertEqual((self.sent(n), self.errs), ([], []))
 
     def test_new_week_notice(self):
         """지난번 고른 질문을 기억하고, 새 측정 주가 들어왔을 때만 알린다."""
@@ -424,6 +435,44 @@ class BrowserTest(unittest.TestCase):
         self.pg.reload(wait_until='networkidle'); self.assertFalse(self.pg.is_visible('#saved'))
         self.pg.goto('about:blank'); self.pg.goto(self.site + '/#q=cultural-best-general-8', wait_until='networkidle')
         self.assertEqual(self.pg.input_value('#qsel'), 'cultural-best-general-8')
+
+    def test_doors(self):
+        """문은 그 질문의 답에 많이 나온 곳이고, 두드리면 쉬는지와 가장 가까운 여는 날이 나온다."""
+        d = json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8')); n = len(self.reqs)
+        for s in ('cultural-best-general-9', 'travel-attractions-best-general-2', d['qs'][-1]['s']):
+            self.pg.select_option('#qsel', s); q = next(x for x in d['qs'] if x['s'] == s); i = d['days'].index(self.pg.input_value('#day'))
+            ls, c = home.door_list(d, q)
+            self.assertEqual([int(x.get_attribute('data-p')) for x in self.pg.locator('.door').all()], ls)
+            self.assertEqual(self.pg.locator('.door.shut').count(), sum(d['places'][x]['c'][i] == 1 for x in ls))
+            for x in ls:
+                self.pg.click(f'.door[data-p="{x}"]'); p = d['places'][x]; t = self.pg.inner_text('#knock')
+                self.assertIn(p['n'], t); self.assertEqual('에는 쉽니다' in t, p['c'][i] == 1)
+        self.pg.select_option('#qsel', 'cultural-best-general-9'); self.pg.click('.door.shut >> nth=0')
+        x = int(self.pg.get_attribute('.door.on', 'data-p')); self.pg.click('#knock button')   # 가장 가까운 여는 날로
+        j = d['days'].index(self.pg.input_value('#day')); self.assertGreater(j, i)
+        self.assertEqual([d['places'][x]['c'][k] for k in range(i, j + 1)], [1] * (j - i) + [0])
+        self.assertIn('에 엽니다', self.pg.inner_text('#knock'))
+        self.assertEqual((self.sent(n), self.errs), ([], []))
+
+    def test_first_day_and_new_answers(self):
+        """처음 날짜는 열흘 안의 새해 첫날이나 설날, 없으면 월요일. 새 답 날짜는 캘린더에 담긴다."""
+        mk = lambda a: {'days': [(a + dt.timedelta(days=k)).isoformat() for k in range(30)]}
+        for a, want in ((D(2026, 12, 23), '2027-01-01'), (D(2026, 12, 15), '2026-12-21'), (D(2027, 1, 1), '2027-01-04'), (D(2027, 2, 1), '2027-02-07')):
+            v = mk(a); self.assertEqual(v['days'][home.first_day(v)], want)
+        d = json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8')); q = next(x for x in d['qs'] if x['s'] == self.pg.input_value('#qsel'))
+        self.assertEqual(self.pg.inner_text('#fresh'), home.fresh_text(d, q))
+        with self.pg.expect_download() as f:
+            self.pg.click('#next')
+        t = open(f.value.path(), encoding='utf-8').read()
+        self.assertIn('DTSTART;VALUE=DATE:' + (dt.date.fromisoformat(d['wk'][-1]) + dt.timedelta(days=7)).strftime('%Y%m%d'), t); self.assertIn('#q=' + q['s'], t)
+
+    def test_new_year_numbers(self):
+        """첫 화면의 '모두'와 '0건'이 저장한 답과 맞는다."""
+        an = json.load(open(os.path.join(APP, 'data', 'answers_closed.json'), encoding='utf-8')); ny = an['newyear']['mus']; sl = json.load(open(os.path.join(APP, 'data', 'slips.json'), encoding='utf-8'))
+        rows = [a for s in ('cultural-best-general-8', 'cultural-best-general-9') for a in sl['q'][s]['a']]
+        if sl['weeks'] == an['weeks']:   # 새 측정 주가 오면 표만 먼저 바뀐다
+            self.assertEqual((ny['n'], ny['shut']), (len(rows), sum(any(closed(x, D(2027, 1, 1)) for x in a[2]) for a in rows)))
+        t = self.pg.inner_text('.hook'); self.assertIn(f"{ny['shut']}건 모두", t); self.assertIn(f"{ny['told']}건", t)
 
     def test_no_errors(self):
         self.example(2)

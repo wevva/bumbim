@@ -9,6 +9,18 @@
   "shut": 173,
   "told": 14
  },
+ "newyear": {
+  "all": {
+   "n": 600,
+   "shut": 157,
+   "told": 1
+  },
+  "mus": {
+   "n": 48,
+   "shut": 48,
+   "told": 0
+  }
+ },
  "n_rec": 315,
  "right": 20,
  "wrong_n": 4,

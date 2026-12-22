@@ -1,5 +1,6 @@
 """첫 화면(붙여넣기 → 쉬는 날 → 덜 몰리는 날)과 plan.json, 장소 이름표 페이지(/places/)를 만든다.
 비교는 언제나 같은 장소의 날짜끼리만 한다. 화면의 첫 결과는 여기서 HTML로 미리 만들고, 붙여넣은 뒤에는 static/plan.js 가 같은 규칙으로 다시 그린다."""
+import collections
 import datetime as dt
 import html
 import json
@@ -128,11 +129,57 @@ def slip_hits(data, q, i):
     return sum(any(data['places'][x]['c'][i] == 1 for x in a[2]) for a in q['a'])
 
 
+def door_list(data, q):
+    """그 질문의 답에 많이 나온 곳 여섯. 휴관일을 공식 안내에서 확인한 곳부터. plan.js doorList() 와 같은 규칙."""
+    c = collections.Counter(x for a in q['a'] for x in a[2])
+    return sorted(c, key=lambda x: (not data['places'][x]['src'], -c[x], x))[:6], c
+
+
+def knock_html(data, x, i):
+    """두드린 문의 대답. plan.js knockBox() 와 같은 문장."""
+    p, days = data['places'][x], [dt.date.fromisoformat(d) for d in data['days']]
+    c = p['c'][i]
+    k = next((k for k in range(i + 1, len(days)) if p['c'][k] == 0), None) if c == 1 else None
+    say = f'{day_ko(days[i])}에는 쉽니다' + (f'. 가장 가까운 여는 날은 {day_ko(days[k])}' if k is not None else '') if c == 1 else '휴관일을 확인하지 못했습니다' if c is None else '정해진 휴관일이 없습니다' if p['o'] else f'{day_ko(days[i])}에 엽니다'
+    a, b = place_told(p)
+    return (f'<p><b>{e(p["n"])}</b>, {say}. ' + (f'<a href="{e(p["src"])}" rel="noopener">{e(p["t"])}</a>' if p['src'] else '') + '</p>'
+            f'<p class="kt">' + (f'<a href="{p["g"]}" rel="noopener">{a}</a>' if p['g'] else a) + b + '</p>'
+            + (f'<button type="button" class="btn" data-d="{k}">그날로</button>' if k is not None else f'<a class="btn" href="https://map.naver.com/p/search/{quote(p["n"])}" rel="noopener">길찾기</a>'))
+
+
+def doors_html(data, q, i):
+    """장소 하나 = 문 하나. 쉬는 날이면 닫힌 문에 팻말이 걸린다."""
+    ls, c = door_list(data, q)
+    on = next((x for x in ls if data['places'][x]['c'][i] == 1), ls[0])
+    out = ''
+    for x in ls:
+        p = data['places'][x]
+        s = p['c'][i]
+        cls, lab, sign = ('shut', '쉬는 날', '쉽니다') if s == 1 else ('unk', '휴관일 확인 못 함', '모름') if s is None else ('open', '여는 날', '엽니다')
+        out += (f'<button type="button" class="door {cls}{" on" if x == on else ""}" data-p="{x}" aria-pressed="{"true" if x == on else "false"}" aria-label="{e(p["n"])}, {lab}, 답 {len(q["a"])}건 중 {c[x]}건이 추천">'
+                f'<b>{e(p["n"])}</b><span class="leaf"><em>{sign}</em></span><i>답 {c[x]}건</i></button>')
+    return f'<div class="doors intro" role="group" aria-label="AI가 추천한 곳의 문">{out}</div><div class="knock" id="knock" aria-live="polite">{knock_html(data, on, i)}</div>'
+
+
+def fresh_text(data, q):
+    """마지막 측정 주에 새로 추천된 곳과 빠진 곳. plan.js freshText() 와 같은 문장."""
+    last = len(data['wk']) - 1
+    now, old = ({x for a in q['a'] if a[0] == w for x in a[2]} for w in (last, last - 1))
+    names = lambda v: ', '.join(data['places'][x]['n'] for x in sorted(v)[:2]) + (f' 외 {len(v) - 2}곳' if len(v) > 2 else '')
+    t = [f'새로 추천한 곳 {names(now - old)}' if now - old else '', f'빠진 곳 {names(old - now)}' if old - now else '']
+    return ('이번 주 AI가 ' + ' · '.join(x for x in t if x)) if any(t) else '이번 주 AI가 추천한 곳은 지난주와 같습니다'
+
+
+def week_ko(iso, add=0):
+    d = dt.date.fromisoformat(iso) + dt.timedelta(days=add)
+    return f'{d.month}월 {d.day}일'
+
+
 def slips_html(data, q, i):
-    """질문 하나의 4주치 답을 AI마다 한 칸씩. plan.js drawSlips() 와 같은 구조."""
+    """고른 질문과 날의 문(장소마다)과, 접어 둔 4주치 답(AI마다 한 칸). plan.js drawSlips() 와 같은 구조."""
     days = [dt.date.fromisoformat(d) for d in data['days']]
     n, hit = len(q['a']), slip_hits(data, q, i)
-    head = f'{day_ko(days[i])}에 가면 AI 답 {n}건 중 <b>{hit}건</b>에 쉬는 곳이 있습니다' if hit else f'{day_ko(days[i])}, AI 답 {n}건에 쉬는 날로 확인된 곳은 없습니다'
+    head = f'{day_ko(days[i])}에 가면 AI 답 <b>{n}건 모두</b>에 쉬는 곳이 있습니다' if hit == n else f'{day_ko(days[i])}에 가면 AI 답 {n}건 중 <b>{hit}건</b>에 쉬는 곳이 있습니다' if hit else f'{day_ko(days[i])}, AI 답 {n}건에 쉬는 날로 확인된 곳은 없습니다'
     out = '<span></span>' + ''.join(f'<span class="wd">{x}</span>' for x in AI_SHORT)
     at = {(w, a): v for w, a, v in q['a']}
     for w, wk in enumerate(data['wk']):
@@ -152,8 +199,9 @@ def slips_html(data, q, i):
         m = slip_hits(data, q, k)
         wk += (f'<button type="button" class="d{" shut" if m else ""}{" sel" if k == i else ""}" data-d="{k}" aria-pressed="{"true" if k == i else "false"}" '
                f'aria-label="{day_ko(days[k])}, 답 {n}건 중 {m}건에 쉬는 곳"><b>{W[days[k].weekday()]} {days[k].day}</b><i>{m}건</i></button>')
-    return (f'<h2 id="odds-h">{head}</h2><div class="week" role="group" aria-label="이 주의 날마다 쉬는 곳이 나온 답 수">{wk}</div><div class="slips intro" role="group" aria-label="측정 주와 AI마다 그날 쉬는 곳 수">{out}</div>'
-            f'<p class="note">문 하나가 AI 답 하나, 누르면 그 답을 봅니다. <a href="{GR}/q/{quote(q["s"])}" rel="noopener">GenRank.com 원문</a></p>')
+    return (f'<h2 id="odds-h">{head}</h2><div class="week" role="group" aria-label="이 주의 날마다 쉬는 곳이 나온 답 수">{wk}</div>{doors_html(data, q, i)}'
+            f'<details class="all"><summary>AI 6곳의 답 {n}건 하나씩 보기</summary><div class="slips" role="group" aria-label="측정 주와 AI마다 그날 쉬는 곳 수">{out}</div></details>'
+            f'<p class="note">답 {n}건, 측정 주 {data["wk"][0]}~{data["wk"][-1][5:]}, <a href="{GR}/q/{quote(q["s"])}" rel="noopener">GenRank.com 원문</a></p>')
 
 
 def told_html(data, ps):
@@ -220,11 +268,17 @@ def result_html(data, ps, i, weekend=True):
         move = (f'<div class="mv"><h2 id="res-h" class="move"><b>{day_ko(days[j])}</b>로 옮기면 {"쉬는 날로 확인된 곳이 없고" if not sj else f"쉬는 곳이 {sj}곳이고"}'
                 + ((f', 예보로는 {lo}곳이 덜, {hi}곳이 더 몰립니다.') if n else ' 날짜별 예보는 없습니다.') + '</h2><button class="btn" type="button" id="move">이날로 바꾸기</button></div>')
     note = f'<p class="note">GenRank.com은 AI 답 기록, 휴관일은 공식 안내로 갑니다. 집중률{"(고른 날 → 권하는 날)" if j != i else ""}은 높을수록 몰립니다.' + (f' 휴관일을 확인하지 못한 {len(unk)}곳은 가기 전에 직접 확인하세요.' if unk else '') + '</p>'
-    return f'{move}{cal_html(data, ps, i, j)}<ol class="plan">{"".join(lis)}</ol>{note}'
+    return f'{move}{cal_html(data, ps, i, j)}<details class="all each"><summary>{len(ps)}곳의 휴관일과 길찾기</summary><ol class="plan">{"".join(lis)}</ol>{note}</details>'
+
+
+def first_day(data):
+    """처음 보여 줄 날: 열흘 안에 새해 첫날이나 설날이 있으면 그날, 없으면 다음 월요일."""
+    big = [n for n, d in enumerate(data['days']) if 0 < n <= 10 and (d[5:] == '01-01' or d == visit.SEOLLAL)]
+    return big[0] if big else next((n for n, d in enumerate(data['days']) if n and dt.date.fromisoformat(d).weekday() == 0), 0)
 
 
 def render(site, snap, data, examples, stats, kfind, week_link, warn='', load_js='', again=None):
-    i = next((n for n, d in enumerate(data['days']) if n and dt.date.fromisoformat(d).weekday() == 0), 0)  # 다음 월요일
+    i = first_day(data)
     by = {p['n']: p for p in data['places']}
     ex = examples[0]
     spans = [(by[x['name']], s, t) for x, s, t in visit.find(ex['text'], spans=True)]
@@ -234,21 +288,20 @@ def render(site, snap, data, examples, stats, kfind, week_link, warn='', load_js
     qopt = ''.join(f'<option value="{e(q["s"])}"{" selected" if q is qi else ""}>{e(q["t"])}</option>' for q in data['qs'])
     opts = f'min="{data["days"][0]}" max="{data["days"][-1]}" value="{data["days"][i]}"'
     ex_js = json.dumps(examples, ensure_ascii=False).replace('<', '\\u003c')
-    also = '' if kfind['shut'] * 2 <= kfind['n'] else f'요일을 정해 쉬는 {kfind["n"]}곳 중 {kfind["shut"]}곳은 예보가 가장 낮은 평일에 쉽니다.'
-    mon = stats['monday']
-    find = f'''<section class="fact" aria-labelledby="fact-h"><h2 id="fact-h">월요일에 AI 답대로 나가면</h2>
-<p>서울 장소가 나온 답 {mon["n"]}건 중 <b>{mon["shut"]}건</b>에 쉬는 곳이 있고, 쉬는 요일을 한 곳이라도 맞게 알려 준 답은 그중 <b>{mon["told"]}건</b>입니다. {also}</p>
-<p class="note"><a href="{site}/method/">어떻게 셌나</a> · GenRank.com 순위 <a href="{GR}/c/places-cultural" rel="noopener">박물관·문화 명소</a>, <a href="{GR}/c/places-travel-attractions" rel="noopener">관광 명소</a></p></section>'''
+    ny = stats['newyear']['mus']
+    assert ny['n'] == ny['shut']   # 첫 화면의 '모두'
     return f'''<header class="top">
 <p class="brand"><a href="{site}/">붐빔예보</a></p>
 <h1>AI가 추천한 서울, 그날 문 여나요?</h1>
-<p class="lede">매주 들어오는 AI 답에서 그날 쉬는 곳을 찾습니다.</p>
+<p class="lede">“이날 가자”고 보내기 전에 문을 두드려 보세요.</p>
+<p class="hook">박물관·미술관을 권한 AI 답 {ny["shut"]}건 모두에 1월 1일 쉬는 곳이 있고, 그날 쉰다고 알려 준 답은 <b>{ny["told"]}건</b>입니다. <a href="{site}/method/">센 방법</a></p>
 </header>
 <main class="home">{warn}
 <section id="saved" class="saved" aria-live="polite" hidden></section>
 <div class="ask"><section id="odds" class="odds" aria-labelledby="odds-h">
 <div class="pick"><label for="qsel">AI에게 이렇게 물었나요?</label><input type="date" id="day" form="plan" aria-label="갈 날" {opts}><select id="qsel">{qopt}</select></div>
-<div id="slips" aria-live="polite">{slips_html(data, qi, i)}</div>
+<div id="slips">{slips_html(data, qi, i)}</div>
+<div class="fresh"><p><span id="fresh">{fresh_text(data, qi)}</span> <span id="nextwk">다음 답은 {week_ko(data["wk"][-1], 7)} 주</span></p><button class="btn" type="button" id="next">새 답 알림 받기</button></div>
 </section>
 <form id="plan" aria-label="일정 확인">
 <p class="lab"><label for="txt">내가 받은 AI 답으로 확인하기</label><button class="btn" type="button" id="paste">복사한 답 붙여넣기</button></p>
@@ -266,11 +319,10 @@ def render(site, snap, data, examples, stats, kfind, week_link, warn='', load_js
 </section>
 <section id="res" class="res" aria-live="polite" aria-labelledby="res-h">{res}</section>
 <div class="acts" id="acts"><button class="btn" type="button" id="card">그림 보내기</button><button class="btn" type="button" id="ics">캘린더 담기</button><button class="btn" type="button" id="share">일정 보내기</button><button class="btn" type="button" id="keep">저장하기</button><p class="note" id="kept" aria-live="polite" hidden></p></div>
-<section id="again" class="again" aria-labelledby="again-h"><h2 id="again-h">AI가 쉬는 요일을 고칠까요?</h2>
+<details id="again" class="again"><summary>AI에게 되물으면 고칠까요?</summary>
 <p>한 주 뒤 또 추천한 {stats["again"]["n"]}번 중 맞힌 것은 <b>{stats["again"]["right"]}번</b>입니다.</p>
 <div class="two"><button class="btn" type="button" id="ask">1. 되물을 말 복사</button><button class="btn" type="button" id="newans">2. 새 답 붙여넣기</button><button class="btn" type="button" id="weeks">지난주와 견주기</button></div>
-<p class="note" id="asked" role="status" hidden></p></section>
-{find}
+<p class="note" id="asked" role="status" hidden></p></details>
 <nav class="links" aria-label="더 보기">
 <a href="{site}/map/">지도·혼잡도</a>
 <a href="{site}/q/">질문 {week_link}개</a>
@@ -327,6 +379,8 @@ def method_page(site, ans, kfind, snap):
 {f"<h3>틀리게 말한 답</h3><ul>{wr}</ul>" if wr else ""}
 <h3>월요일에 나가면</h3>
 <p>GenRank.com이 답에서 뽑은 장소 이름으로 셌습니다. 우리가 아는 서울 장소가 한 곳이라도 나온 답은 {ans["monday"]["n"]}건이고, 그중 매주 월요일에 쉬는 곳이 든 답은 {ans["monday"]["shut"]}건입니다. 이 {ans["monday"]["shut"]}건에서 쉬는 요일을 한 곳이라도 맞게 말한 답은 {ans["monday"]["told"]}건입니다. 답에는 여는 곳도 함께 나오므로 하루를 통째로 헛걸음한다는 뜻은 아닙니다. 휴관일을 확인하지 못한 곳은 쉬는 곳으로 세지 않았습니다. 첫 화면 표도 같은 방법으로 세며 새 측정 주마다 한 줄씩 바뀝니다.</p>
+<h3>1월 1일에 나가면</h3>
+<p>국내 박물관과 요즘 가볼 만한 미술관을 물은 두 질문의 답 {ans["newyear"]["mus"]["n"]}건에는 모두 2027년 1월 1일에 쉬는 곳이 들어 있습니다. 답 원문에서 1월 1일이나 신정에 쉰다고 적은 문장을 찾았고 {ans["newyear"]["mus"]["told"]}건이었습니다. 서울 장소가 나온 답 전체로 넓히면 {ans["newyear"]["all"]["shut"]}건 중 {ans["newyear"]["all"]["told"]}건입니다. 두 질문은 날짜를 묻지 않았습니다. 1월 1일에 갈 거라고 물으면 답이 다를 수 있습니다.</p>
 <h3>다음 주에는 고쳤나</h3>
 <p>쉬는 요일을 맞게 말하지 않고 추천한 곳을 같은 AI가 다음 주 같은 질문에 또 추천한 경우는 {ans["again"]["n"]}번이고, 이때 쉬는 요일을 맞게 말한 것은 {ans["again"]["right"]}번입니다. 되물어 본 결과는 아닙니다. 답이 빠진 주와 다음 주에 추천하지 않은 곳은 세지 않았습니다.</p>
 <h3>장소마다</h3>
