@@ -2,7 +2,7 @@
 
 **AI에게 물어본 서울 나들이, 그 답에 ‘지금’을 더했습니다.**
 
-서비스: https://wevva.github.io/bumbim/ · 시연 영상: https://youtu.be/Rg7CHwfQSus
+서비스: https://wevva.github.io/bumbim/ · 시연 영상: https://youtu.be/MdMhKxYug6g
 
 | 휴대폰: 첫 화면 | 휴대폰: 질문 페이지 | 휴대폰: 장소 페이지 |
 |---|---|---|
