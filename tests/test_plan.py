@@ -238,6 +238,62 @@ class BrowserTest(unittest.TestCase):
         self.assertFalse(self.pg.is_visible('#saved'))
         self.assertEqual(self.errs, [])
 
+    def test_genrank_counts_per_place(self):
+        a = json.load(open(os.path.join(APP, 'data', 'place_answers.json'), encoding='utf-8'))['places']
+        s = json.load(open(os.path.join(APP, 'data', 'answers_closed.json'), encoding='utf-8'))
+        fixed = [v for v in a.values() if v['right'] is not None]
+        self.assertEqual((sum(v['n'] for v in fixed), sum(v['right'] for v in fixed)), (s['n_rec'], s['right']))   # 장소별 합 = 전체 집계
+        self.paste('창덕궁, 성수동')
+        self.assertIn(f"{a['창덕궁']['n']}번 추천하면서 쉬는 요일은 {a['창덕궁']['right']}번", self.pg.inner_text('#told'))
+        self.assertEqual(self.pg.locator('.pm a[href^="https://www.genrank.com/ko-kr/e/"]').count(), 2)
+
+    def test_calendar(self):
+        self.paste('창덕궁')
+        d = data(); c = next(p for p in d['places'] if p['n'] == '창덕궁')['c']
+        self.assertEqual(self.pg.locator('.cal .d').count(), len(c))
+        self.assertEqual(self.pg.locator('.cal .d.shut').count(), sum(c))
+        k = c.index(1, 1)
+        self.pg.click(f'[data-day="{k}"]')
+        self.assertEqual(self.pg.input_value('#day'), d['days'][k])
+        self.assertEqual(self.pg.locator('.stamp').count(), 1)
+        self.assertEqual(self.pg.get_attribute(f'[data-day="{k}"]', 'aria-pressed'), 'true')
+
+    def test_card_and_ask(self):
+        self.ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
+        self.pg.evaluate("navigator.canShare = undefined")
+        self.paste('비밀메모 창덕궁')
+        with self.pg.expect_download() as dl:
+            self.pg.click('#card')
+        self.assertEqual(open(dl.value.path(), 'rb').read(4), b'\x89PNG')
+        self.pg.click('#ask')
+        self.pg.wait_for_function("document.getElementById('ask').textContent === '복사했습니다'")
+        t = self.pg.evaluate('navigator.clipboard.readText()')
+        self.assertIn('창덕궁', t)
+        self.assertNotIn('비밀메모', t)
+        self.pg.evaluate("navigator.clipboard.writeText('경복궁 가세요')")
+        self.pg.click('#paste')
+        self.pg.wait_for_function("document.getElementById('txt').value === '경복궁 가세요'")
+        self.assertIn('경복궁', self.pg.inner_text('#res'))
+        self.assertEqual(self.errs, [])
+
+    def test_failed_and_slow_data(self):
+        p2 = self.ctx.new_page(); ok = []
+        p2.route('**/plan.json', lambda r: r.continue_() if ok else r.fulfill(status=503))
+        p2.goto(self.site + '/')
+        p2.wait_for_selector('#retry')
+        self.assertIn('받지 못했습니다', p2.inner_text('#net'))
+        self.assertGreater(p2.locator('.stamp').count(), 0)   # 미리 만든 예시는 남아 있음
+        p2.fill('#txt', '창덕궁'); p2.click('#plan button[type=submit]')
+        self.assertIn('불러오지 못했습니다', p2.inner_text('#res'))
+        ok.append(1); p2.click('#retry'); p2.wait_for_selector('.cal')
+        self.assertFalse(p2.is_visible('#net'))
+        self.assertIn('창덕궁', p2.inner_text('#res'))
+        p3 = self.ctx.new_page(); held = []
+        p3.route('**/plan.json', lambda r: held.append(r))
+        p3.goto(self.site + '/'); p3.wait_for_selector('#net:not([hidden])', timeout=6000)
+        self.assertIn('느려', p3.inner_text('#net'))
+        held[0].continue_(); p3.wait_for_selector('#net', state='hidden')
+
     def test_no_errors(self):
         self.pg.click('[data-ex="2"]')
         self.pg.wait_for_timeout(200)

@@ -1,7 +1,7 @@
 """AI 답 원문(.cache/answers, 4주)에서 '정해진 요일에 쉬는 곳'을 추천하면서 그 요일을 말했는지 센다.
 단위 = AI 답 1건 × 장소 1곳. 추천 여부는 GenRank.com 이 그 답에서 뽑은 장소(entities)로 정한다(지나가며 나온 이름, 식당·체험 상품은 뺌).
 휴관 관련 말이 있는 문장은 모두 사람이 읽듯 앞뒤를 읽고 data/answer_labels.json 에 판정을 적었다. 거기 없는 새 문장이 나오면 멈춘다.
-python analyze.py [--read]   → data/answers_closed.json"""
+python analyze.py [--read]   → data/answers_closed.json, data/place_answers.json(장소마다 추천한 AI 수·답 수·쉬는 요일을 맞게 말한 수)"""
 import collections
 import glob
 import json
@@ -38,6 +38,7 @@ def answers():
             if t and fetch.surface_of(r['model_id']):   # 화면에 적은 AI 6곳만(다른 서비스 답이 가끔 섞여 있음)
                 yield {'week': d['week_start'], 'q': d['question']['text'], 'slug': d['question']['slug'],
                        'ai': fetch.surface_of(r['model_id']), 'text': t,
+                       'slugs': {en['name']: en['slug'] for en in r.get('entities', []) if isinstance(en, dict)},
                        'ents': {en.get('name') if isinstance(en, dict) else en for en in r.get('entities', [])}}
 
 
@@ -56,6 +57,28 @@ def rows():
             out.append({**{k: a[k] for k in ('week', 'q', 'slug', 'ai')}, 'place': name, 'near': near(a['text'], name),
                         'said': bool(re.search(r'휴관|휴궁|휴무|쉬는\s*날|정기\s*휴일|문을?\s*닫', a['text']))})
     return out, n
+
+
+def by_place(r):
+    """장소마다: GenRank.com 이 답에서 뽑은 엔터티로 센 추천 수. 요일을 정해 쉬는 곳은 위 rows() 와 같은 이름만 쓴다(합계가 맞도록)."""
+    nz = lambda s: s.lower().replace(' ', '')
+    judged = set(ENT.values())
+    al = {nz(a): x['name'] for x in visit.entries() for a in (*x['alias'], x['ent'] or x['name']) if x['name'] not in judged}
+    hit, slug, weeks = collections.defaultdict(list), collections.defaultdict(collections.Counter), set()
+    for a in answers():
+        weeks.add(a['week'])
+        got = {}
+        for x in a['ents']:
+            name = ENT.get(x) or al.get(nz(x))
+            if name:
+                got[name] = 1
+                slug[name][a['slugs'][x]] += 1
+        for name in got:
+            hit[name].append(a['ai'])
+    right = collections.Counter(x['place'] for x in r if LABEL.get(key(x)) == 'right')
+    out = {n: {'slug': slug[n].most_common(1)[0][0], 'ai': len(set(v)), 'n': len(v), 'right': right[n] if n in judged else None} for n, v in sorted(hit.items())}
+    assert sum(v['n'] for v in out.values() if v['right'] is not None) == len(r)
+    return {'weeks': sorted(weeks), 'places': out}
 
 
 def key(x):
@@ -95,4 +118,7 @@ if __name__ == '__main__':
     out = summary(r, n)
     with open(os.path.join(fetch.DATA, 'answers_closed.json'), 'w', encoding='utf-8') as fh:
         json.dump(out, fh, ensure_ascii=False, indent=1)
-    print({k: v for k, v in out.items() if isinstance(v, int)})
+    bp = by_place(r)
+    with open(os.path.join(fetch.DATA, 'place_answers.json'), 'w', encoding='utf-8') as fh:
+        json.dump(bp, fh, ensure_ascii=False, indent=1)
+    print({k: v for k, v in out.items() if isinstance(v, int)}, '장소', len(bp['places']))
