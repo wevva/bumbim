@@ -1,0 +1,98 @@
+"""AI 답 원문(.cache/answers, 4주)에서 '정해진 요일에 쉬는 곳'을 추천하면서 그 요일을 말했는지 센다.
+단위 = AI 답 1건 × 장소 1곳. 추천 여부는 GenRank.com 이 그 답에서 뽑은 장소(entities)로 정한다(지나가며 나온 이름, 식당·체험 상품은 뺌).
+휴관 관련 말이 있는 문장은 모두 사람이 읽듯 앞뒤를 읽고 data/answer_labels.json 에 판정을 적었다. 거기 없는 새 문장이 나오면 멈춘다.
+python analyze.py [--read]   → data/answers_closed.json"""
+import collections
+import glob
+import json
+import os
+import re
+import sys
+
+import fetch
+import visit
+
+CL = (r'(휴관|휴궁|휴무|휴원|휴장|휴실|정기\s*휴|쉬는\s*날|쉽니다|쉬어요|문을?\s*닫|닫습니다|미운영|운영하지\s*않|[월화]요일|closed|Monday|Tuesday'
+      r'|[월화수목금토일](?:요일)?\s*[~～∼–—-]\s*[월화수목금토일](?:요일)?(?=[\s,:)(]|$)|[월화수목금토일][·,/][월화수목금토일])')  # '화~일 10:00'처럼 시간표로 알린 것도 잡는다
+# 장소 자체를 가리키는 엔터티만(예: '경복궁 (한정식·숯불구이 restaurant chain)', '경복궁 반지만들기'는 뺌)
+ENT = {'경복궁': '경복궁', '창덕궁': '창덕궁', '서울 창덕궁': '창덕궁', '창덕궁 후원': '창덕궁', '후원 (비원)': '창덕궁', '창경궁': '창경궁', '덕수궁': '덕수궁', '종묘': '종묘',
+       '서울식물원': '서울식물원', '서울식물원 온실': '서울식물원', '서울공예박물관': '서울공예박물관', '국립현대미술관 덕수궁관': '국립현대미술관 덕수궁관',
+       '전쟁기념관': '전쟁기념관', '남산골 한옥마을': '남산골한옥마을', '서울역사박물관': '서울역사박물관', '서울역사박물관 어린이박물관': '서울역사박물관',
+       '리움미술관': '리움미술관', '서울시립미술관 본관': '서울시립미술관', '아모레퍼시픽미술관': '아모레퍼시픽미술관', '서울상상나라': '서울상상나라',
+       '서대문자연사박물관': '서대문자연사박물관', '서대문형무소역사관': '서대문형무소역사관', '경희궁': '경희궁',
+       '청계천박물관': '청계천박물관', '동대문 서울풍물시장': '서울풍물시장'}
+# 읽고 내린 판정(2026-12-22): [주, AI, 질문 slug, 장소, 판정]. right 맞게(시간표로 알린 것 포함) / wrong 다른 요일로 / vague 날짜만 흐리게 / check 요일 없이 "확인하세요"뿐이거나 다른 곳 이야기
+with open(os.path.join(fetch.DATA, 'answer_labels.json'), encoding='utf-8') as _fh:
+    LABEL = {tuple(x[:4]): x[4] for x in json.load(_fh)}
+_A = 'travel-attractions-best-general'
+# 요일을 정해 쉬지 않는데 '월요일 휴관'이라고 한 답(위 집계 밖, 따로 적음)
+NMK = [('2026-12-06', '구글 AI 개요', _A + '-2', '비 오는 날 가기 좋은 실내 명소 추천해 줘'), ('2026-12-20', '네이버 AI탭', 'places-museum-best-general', '국내 박물관 중에 가볼 만한 곳 추천해 줘')]
+
+
+def answers():
+    for f in sorted(glob.glob(os.path.join(fetch.CACHE, 'answers', '*', '*.json'))):
+        with open(f, encoding='utf-8') as fh:
+            d = json.load(fh)
+        for r in d.get('responses', []):
+            t = r.get('response_text') or ''
+            if t and fetch.surface_of(r['model_id']):   # 화면에 적은 AI 6곳만(다른 서비스 답이 가끔 섞여 있음)
+                yield {'week': d['week_start'], 'q': d['question']['text'], 'slug': d['question']['slug'],
+                       'ai': fetch.surface_of(r['model_id']), 'text': t,
+                       'ents': {en.get('name') if isinstance(en, dict) else en for en in r.get('entities', [])}}
+
+
+def near(text, name):
+    """장소 이름 앞 80자부터 뒤 500자 사이의 휴관 관련 말."""
+    al = next(x['alias'] for x in visit.entries() if x['name'] == name)
+    pos = [m.start() for a in al for m in re.finditer(re.escape(a), text)]
+    return [text[max(0, y.start() - 45):y.end() + 38].replace('\n', ' ') for y in re.finditer(CL, text) if any(-80 < y.start() - q < 500 for q in pos)]
+
+
+def rows():
+    out, n = [], 0
+    for a in answers():
+        n += 1
+        for name in sorted({ENT[x] for x in a['ents'] if x in ENT}):
+            out.append({**{k: a[k] for k in ('week', 'q', 'slug', 'ai')}, 'place': name, 'near': near(a['text'], name),
+                        'said': bool(re.search(r'휴관|휴궁|휴무|쉬는\s*날|정기\s*휴일|문을?\s*닫', a['text']))})
+    return out, n
+
+
+def key(x):
+    return x['week'], x['ai'], x['slug'], x['place']
+
+
+def summary(r, n):
+    new = [key(x) for x in r if x['near'] and key(x) not in LABEL]
+    if new:
+        raise SystemExit(f'읽고 판정하지 않은 문장이 있음: {new}')
+    c = collections.Counter(LABEL.get(key(x), 'none') for x in r)
+    t, right = len(r), c['right']
+    wrong = [x for x in r if LABEL.get(key(x)) == 'wrong']
+    fact = {x['name']: visit.RULES[x['rule']]['txt'] for x in visit.entries()}
+    slugs = {(a['week'], a['ai'], a['q']): a['slug'] for a in answers()}
+    said = {'남산골한옥마을': '화요일에 쉰다고 함', '경복궁': '궁궐은 월요일에 쉬는 경우가 많다고 함'}
+    weeks = sorted({x['week'] for x in r})
+    return {
+        'n_answers': n, 'n_rec': t, 'right': right, 'wrong_n': len(wrong), 'vague': c['vague'], 'check': c['check'], 'none': c['none'], 'weeks': weeks,
+        'line': f'{int(weeks[0][5:7])}월 {int(weeks[0][8:])}일부터 {len(weeks)}주 동안 나온 답 {n:,}건에서 요일을 정해 쉬는 서울 장소를 {t}번 추천했고, 쉬는 요일을 맞게 말한 것은 {right}번입니다.',
+        'method': f'GenRank.com이 AI 6곳에 물은 서울 나들이 질문의 답 원문 {n:,}건({weeks[0]}부터 {weeks[-1]}까지 측정 주 {len(weeks)}번)을 받았습니다. 정해진 요일에 쉬는 서울 장소를 추천한 경우는 {t}번입니다. '
+                  '쉬는 날을 말한 것 같은 문장은 앞뒤를 읽고 공식 안내와 맞췄습니다. 판정은 Claude Code가 했고 목록은 저장소 data/answer_labels.json에 있습니다.',
+        'results': [f'쉬는 요일을 맞게 말함("화~일 10:00"처럼 시간표로 알린 것 포함): {right}번', f'다른 요일로 말함: {len(wrong)}번', f'날짜를 흐리게 말함: {c["vague"]}번',
+                    f'쉬는 요일을 말하지 않음("방문 전에 확인하세요"뿐인 답도 여기): {c["check"] + c["none"]}번'],
+        'limit': '질문에 갈 날짜나 휴관일을 묻는 말은 없었습니다. AI에게 따로 물으면 더 잘 답할 수 있습니다. 같은 질문을 주마다 되풀이한 값이라 서로 독립된 표본도 아닙니다.',
+        'wrong': [{'ai': x['ai'], 'q': x['q'], 'slug': x['slug'], 'week': x['week'], 'said': x['place'] + ': ' + said[x['place']], 'fact': fact[x['place']]} for x in wrong]
+        + [{'ai': ai, 'q': q, 'slug': slugs[(w, ai, q)], 'week': w, 'said': '국립중앙박물관: 월요일마다 쉰다고 함', 'fact': '3·6·9·12월 첫째 월요일에만 전시실을 쉼'} for w, ai, _, q in NMK],
+    }
+
+
+if __name__ == '__main__':
+    r, n = rows()
+    if '--read' in sys.argv:
+        for x in r:
+            if x['near'] or x['said']:
+                print(*key(x), LABEL.get(key(x), '-'), ' // '.join(z[:160] for z in x['near']))
+    out = summary(r, n)
+    with open(os.path.join(fetch.DATA, 'answers_closed.json'), 'w', encoding='utf-8') as fh:
+        json.dump(out, fh, ensure_ascii=False, indent=1)
+    print({k: v for k, v in out.items() if isinstance(v, int)})

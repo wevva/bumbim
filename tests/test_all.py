@@ -130,25 +130,23 @@ class BuildTest(unittest.TestCase):
         self.assertIn('덜 붐비는 동선', q)
         self.assertIn('id="course-ics"', q)
         self.assertIn('class="heat"', q)
-        idx = open(os.path.join(dist, 'index.html'), encoding='utf-8').read()
-        self.assertIn('이번 주말', idx)
-        # 대신 갈 곳: 같은 구·같은 종류(궁)만, 주말 집중률이 20 이상 낮은 곳
-        alt = open(os.path.join(dist, 'p', 'POI008', 'index.html'), encoding='utf-8').read()
-        self.assertIn('대신 갈 곳', alt)
-        self.assertIn('테스트궁', alt)
-        self.assertNotIn('테스트공원', alt)
+        # 서로 다른 장소의 집중률을 견주던 '대신 갈 곳'은 뺐다
+        self.assertNotIn('대신 갈 곳', open(os.path.join(dist, 'p', 'POI008', 'index.html'), encoding='utf-8').read())
         pg = open(os.path.join(dist, 'p', PLACES['places'][0]['cd'], 'index.html'), encoding='utf-8').read()
         self.assertIn('class="days"', pg)
         self.assertIn('한국관광공사', pg)
         self.assertIn('application/ld+json', q)
         idx = open(os.path.join(dist, 'index.html'), encoding='utf-8').read()
-        self.assertIn('지금 바로 가기 좋은 곳', idx)
-        self.assertIn('AI가 말하는 곳, 사람이 몰리는 곳', idx)
+        mp = open(os.path.join(dist, 'map', 'index.html'), encoding='utf-8').read()
+        self.assertIn('서울 46곳, 12월 26일 9시 기준', mp)
+        self.assertIn('AI가 말하는 곳, 사람이 몰리는 곳', mp)
+        for f in self.pages(dist):  # 기준 시각이 있는 값을 '지금'이라고 부르지 않는다
+            self.assertNotIn('지금', open(f, encoding='utf-8').read(), f)
         self.assertTrue(os.path.exists(os.path.join(dist, 'gap', 'index.html')))
         feed = open(os.path.join(dist, 'feed.ics'), encoding='utf-8').read()
         self.assertIn('BEGIN:VEVENT', feed)
         self.assertIn('webcal://', idx)
-        self.assertNotIn('class="warn"', idx)
+        self.assertNotIn('class="warn"', mp)
 
     def test_no_forecast(self):
         dist = self.build(fake_snapshot(with_forecast=False))
@@ -162,9 +160,9 @@ class BuildTest(unittest.TestCase):
         snap['crowd'] = {}
         dist = self.build(snap)
         self.check_site(dist)
-        idx = open(os.path.join(dist, 'index.html'), encoding='utf-8').read()
-        self.assertIn('서울시 혼잡도 서버가 지금 응답하지 않아', idx)
-        self.assertIn('GenRank.com API가 지금 응답하지 않아', idx)
+        idx = open(os.path.join(dist, 'map', 'index.html'), encoding='utf-8').read()
+        self.assertIn('서울시 혼잡도 서버가 응답하지 않아', idx)
+        self.assertIn('GenRank.com API가 응답하지 않아', idx)
         self.assertIn('정보 없음', idx)
 
 
@@ -221,7 +219,7 @@ class DesignTest(unittest.TestCase):
         tokens = re.findall(r'--(paper|ink|soft|line|l0|l1|l2|l3):\s*(#[0-9a-f]{6})', css)
         self.assertEqual(len(tokens), 8)
         emoji = re.compile('[\U0001F300-\U0001FAFF\u2600-\u27BF]')
-        for name in ['build.py', os.path.join('static', 'app.js'), os.path.join('static', 'style.css')]:
+        for name in ['build.py', 'home.py', os.path.join('static', 'plan.js'), os.path.join('static', 'app.js'), os.path.join('static', 'style.css')]:
             self.assertIsNone(emoji.search(open(os.path.join(APP, name), encoding='utf-8').read()), name)
 
 

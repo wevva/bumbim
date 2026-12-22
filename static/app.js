@@ -134,14 +134,14 @@
       });
     }
 
-    // 내 장소: 저장한 곳의 지난번 혼잡도와 지금을 견줌(이 기기 브라우저에만 저장)
+    // 내 장소: 저장한 곳의 지난번 혼잡도와 가장 최근 값을 견줌(이 기기 브라우저에만 저장)
     var fav = loadFav(), cds = Object.keys(fav);
     if (cds.length) {
       var ul = document.getElementById('mine-list');
       cds.forEach(function (cd) {
         var r = byCd[cd]; if (!r) return;
         var before = fav[cd].level, now = r.level;
-        var chg = before && now && before !== now ? '지난번 ' + before + ' → 지금 ' + now : (before ? '지난번과 같음' : '');
+        var chg = before && now && before !== now ? '지난번 ' + before + ' → ' + B.at + ' ' + now : (before ? '지난번과 같음' : '');
         var li = document.createElement('li');
         li.innerHTML = '<a href="' + B.site + '/p/' + cd + '/">' + r.name + '</a> ' + chip(now) + '<span class="chg">' + chg + '</span>';
         ul.appendChild(li);

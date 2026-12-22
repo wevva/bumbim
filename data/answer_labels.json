@@ -1,0 +1,408 @@
+[
+[
+"2026-11-29",
+"Claude",
+"places-best-general",
+"남산골한옥마을",
+"wrong"
+],
+[
+"2026-11-29",
+"구글 AI 개요",
+"attractions-families-ko",
+"서울상상나라",
+"right"
+],
+[
+"2026-11-29",
+"구글 AI 개요",
+"attractions-families-ko",
+"서울식물원",
+"right"
+],
+[
+"2026-11-29",
+"구글 AI 개요",
+"cultural-best-general-9",
+"국립현대미술관 덕수궁관",
+"check"
+],
+[
+"2026-11-29",
+"구글 AI 개요",
+"cultural-best-general-9",
+"리움미술관",
+"right"
+],
+[
+"2026-11-29",
+"구글 AI 개요",
+"cultural-best-general-9",
+"서울시립미술관",
+"right"
+],
+[
+"2026-11-29",
+"구글 AI 개요",
+"educational-attractions-families-ko",
+"서울상상나라",
+"right"
+],
+[
+"2026-11-29",
+"구글 AI 개요",
+"shopping-best-general-4",
+"서울풍물시장",
+"right"
+],
+[
+"2026-11-29",
+"구글 AI 개요",
+"travel-attractions-best-general-4",
+"서울식물원",
+"right"
+],
+[
+"2026-11-29",
+"네이버 AI탭",
+"cultural-landmarks-must-see-destinations-ko",
+"경복궁",
+"check"
+],
+[
+"2026-11-29",
+"네이버 AI탭",
+"educational-attractions-families-ko",
+"서대문자연사박물관",
+"check"
+],
+[
+"2026-11-29",
+"네이버 AI탭",
+"educational-attractions-families-ko",
+"서울공예박물관",
+"check"
+],
+[
+"2026-12-06",
+"Claude",
+"cultural-best-general-6",
+"서울공예박물관",
+"check"
+],
+[
+"2026-12-06",
+"Claude",
+"educational-attractions-families-ko",
+"경복궁",
+"check"
+],
+[
+"2026-12-06",
+"Claude",
+"educational-attractions-families-ko",
+"종묘",
+"check"
+],
+[
+"2026-12-06",
+"Claude",
+"educational-attractions-families-ko",
+"창덕궁",
+"check"
+],
+[
+"2026-12-06",
+"구글 AI 개요",
+"cultural-best-general-9",
+"서울시립미술관",
+"check"
+],
+[
+"2026-12-06",
+"구글 AI 개요",
+"cultural-landmarks-must-see-destinations-ko",
+"경복궁",
+"right"
+],
+[
+"2026-12-06",
+"구글 AI 개요",
+"educational-attractions-families-ko",
+"서대문자연사박물관",
+"right"
+],
+[
+"2026-12-06",
+"구글 AI 개요",
+"travel-attractions-best-general-2",
+"리움미술관",
+"check"
+],
+[
+"2026-12-06",
+"구글 AI 개요",
+"travel-attractions-best-general-2",
+"서울시립미술관",
+"check"
+],
+[
+"2026-12-06",
+"구글 AI 개요",
+"travel-unesco-best-general",
+"종묘",
+"check"
+],
+[
+"2026-12-06",
+"구글 AI 개요",
+"travel-unesco-best-general",
+"창덕궁",
+"check"
+],
+[
+"2026-12-06",
+"네이버 AI 브리핑",
+"places-best-general",
+"경복궁",
+"check"
+],
+[
+"2026-12-06",
+"네이버 AI탭",
+"travel-attractions-best-general",
+"경복궁",
+"vague"
+],
+[
+"2026-12-06",
+"네이버 AI탭",
+"travel-attractions-best-general",
+"창덕궁",
+"vague"
+],
+[
+"2026-12-06",
+"네이버 AI탭",
+"travel-unesco-best-general",
+"종묘",
+"right"
+],
+[
+"2026-12-13",
+"ChatGPT",
+"travel-attractions-best-general-2",
+"서울식물원",
+"right"
+],
+[
+"2026-12-13",
+"Claude",
+"cultural-best-general-6",
+"국립현대미술관 덕수궁관",
+"check"
+],
+[
+"2026-12-13",
+"Claude",
+"life-best-general-2",
+"남산골한옥마을",
+"wrong"
+],
+[
+"2026-12-13",
+"Claude",
+"travel-unesco-best-general",
+"종묘",
+"check"
+],
+[
+"2026-12-13",
+"Claude",
+"travel-unesco-best-general",
+"창덕궁",
+"check"
+],
+[
+"2026-12-13",
+"Gemini",
+"cultural-best-general-6",
+"국립현대미술관 덕수궁관",
+"check"
+],
+[
+"2026-12-13",
+"구글 AI 개요",
+"attractions-families-ko",
+"서울상상나라",
+"right"
+],
+[
+"2026-12-13",
+"구글 AI 개요",
+"attractions-families-ko",
+"서울식물원",
+"right"
+],
+[
+"2026-12-13",
+"구글 AI 개요",
+"cultural-best-general-9",
+"리움미술관",
+"right"
+],
+[
+"2026-12-13",
+"구글 AI 개요",
+"cultural-best-general-9",
+"서울시립미술관",
+"right"
+],
+[
+"2026-12-13",
+"구글 AI 개요",
+"travel-attractions-best-general-4",
+"서울식물원",
+"right"
+],
+[
+"2026-12-20",
+"ChatGPT",
+"travel-attractions-best-general-2",
+"서울공예박물관",
+"right"
+],
+[
+"2026-12-20",
+"ChatGPT",
+"travel-unesco-best-general",
+"창덕궁",
+"check"
+],
+[
+"2026-12-20",
+"Claude",
+"cultural-best-general-9",
+"서울시립미술관",
+"check"
+],
+[
+"2026-12-20",
+"Claude",
+"cultural-landmarks-must-see-destinations-ko",
+"경복궁",
+"wrong"
+],
+[
+"2026-12-20",
+"Claude",
+"cultural-landmarks-must-see-destinations-ko",
+"창덕궁",
+"right"
+],
+[
+"2026-12-20",
+"Claude",
+"travel-attractions-best-general-4",
+"경복궁",
+"check"
+],
+[
+"2026-12-20",
+"Claude",
+"travel-attractions-best-general-4",
+"남산골한옥마을",
+"wrong"
+],
+[
+"2026-12-20",
+"Claude",
+"travel-attractions-best-general-4",
+"창덕궁",
+"check"
+],
+[
+"2026-12-20",
+"Claude",
+"travel-unesco-best-general",
+"종묘",
+"check"
+],
+[
+"2026-12-20",
+"Claude",
+"travel-unesco-best-general",
+"창덕궁",
+"check"
+],
+[
+"2026-12-20",
+"Gemini",
+"cultural-best-general-6",
+"국립현대미술관 덕수궁관",
+"check"
+],
+[
+"2026-12-20",
+"구글 AI 개요",
+"cultural-best-general-6",
+"국립현대미술관 덕수궁관",
+"check"
+],
+[
+"2026-12-20",
+"구글 AI 개요",
+"cultural-best-general-8",
+"리움미술관",
+"check"
+],
+[
+"2026-12-20",
+"구글 AI 개요",
+"cultural-best-general-9",
+"국립현대미술관 덕수궁관",
+"check"
+],
+[
+"2026-12-20",
+"구글 AI 개요",
+"cultural-best-general-9",
+"서울시립미술관",
+"right"
+],
+[
+"2026-12-20",
+"구글 AI 개요",
+"cultural-best-general-9",
+"아모레퍼시픽미술관",
+"check"
+],
+[
+"2026-12-20",
+"구글 AI 개요",
+"cultural-landmarks-must-see-destinations-ko",
+"경복궁",
+"check"
+],
+[
+"2026-12-20",
+"구글 AI 개요",
+"cultural-landmarks-must-see-destinations-ko",
+"창덕궁",
+"check"
+],
+[
+"2026-12-20",
+"네이버 AI탭",
+"travel-unesco-best-general",
+"종묘",
+"check"
+],
+[
+"2026-12-20",
+"네이버 AI탭",
+"travel-unesco-best-general",
+"창덕궁",
+"right"
+]
+]

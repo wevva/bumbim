@@ -1,0 +1,232 @@
+"""헛걸음 검사 시험(네트워크 없음): 휴관일 규칙, 장소 찾기, 파이썬과 plan.js 가 같은 답을 내는지, 화면 안내.
+브라우저 시험은 Playwright 로 dist 를 직접 열어 본다."""
+import datetime as dt
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, APP)
+import home  # noqa: E402
+import visit  # noqa: E402
+
+D = dt.date
+BY = {x['name']: x for x in visit.entries()}
+
+
+HAS = all(os.path.exists(os.path.join(APP, 'data', f)) for f in ('snapshot.json', 'knto.json'))
+needs_data = unittest.skipUnless(HAS, 'python fetch.py 로 데이터를 받은 뒤 돌린다')
+
+
+def closed(name, day):
+    return visit.closed(BY[name]['rule'], day)
+
+
+def data():
+    snap = json.load(open(os.path.join(APP, 'data', 'snapshot.json'), encoding='utf-8'))
+    kall = json.load(open(os.path.join(APP, 'data', 'knto.json'), encoding='utf-8'))
+    first = min(x for v in kall.values() for x, _ in v['days'])
+    return home.plan_data(kall, snap, dt.datetime.strptime(first, '%Y%m%d').date(), 'http://x')
+
+
+class ClosedTest(unittest.TestCase):
+    def test_palaces(self):
+        self.assertTrue(closed('경복궁', D(2026, 12, 29)))      # 화
+        self.assertFalse(closed('경복궁', D(2026, 12, 28)))     # 월
+        self.assertTrue(closed('창덕궁', D(2026, 12, 28)))
+        self.assertFalse(closed('창덕궁', D(2026, 12, 29)))
+
+    def test_holiday_shift(self):
+        # 설 연휴 월·화(2/8, 2/9)에는 열고, 다음 첫 평일 수요일(2/10)에 쉰다
+        self.assertFalse(closed('창덕궁', D(2027, 2, 8)))
+        self.assertTrue(closed('창덕궁', D(2027, 2, 10)))
+
+    def test_last_monday_and_next_day(self):
+        self.assertTrue(closed('국립고궁박물관', D(2026, 12, 28)))    # 매달 마지막 월요일
+        self.assertFalse(closed('국립고궁박물관', D(2026, 12, 21)))
+        self.assertFalse(closed('서대문형무소역사관', D(2027, 2, 8)))  # 연휴 월요일은 열고
+        self.assertTrue(closed('서대문형무소역사관', D(2027, 2, 10)))  # 연휴가 끝난 날 쉼
+        self.assertFalse(closed('서울시립미술관', D(2027, 2, 10)))
+
+    def test_unknown_is_not_open(self):
+        self.assertIsNone(closed('N서울타워', D(2026, 12, 28)))
+
+
+@needs_data
+class FindTest(unittest.TestCase):
+    TEXTS = ['경복궁역에서 내려 창덕궁 후원, 남산골 한옥마을', '국립현대미술관 서울관과 덕수궁 돌담길', '부산 해운대와 제주 올레길', '코엑스 아쿠아리움과 리움, 서울 홍대',
+             '**1. DDP**(동대문디자인플라자)\n2. ddp 근처', '<img src=x onerror=alert(1)> 경복궁', '']
+
+    def test_same_as_js(self):
+        d = data()
+        ps = [p for p in d['places'] if p['n'] in ('경복궁', '창덕궁', '성수동', '국립중앙박물관')]
+        code = ("const p=require(process.argv[1]),i=JSON.parse(require('fs').readFileSync(process.argv[2],'utf8'));"
+                "const q=i.d.places.filter(x=>i.names.includes(x.n));"
+                "console.log(JSON.stringify({find:i.texts.map(t=>p.find(t,i.d.places).map(x=>x.n)),"
+                "all:p.bestDay(i.d.days,q,false,0),we:p.bestDay(i.d.days,q,true,0),ics:p.ics('2026-12-31','가, 나;','줄\\n바꿈','u','S')}))")
+        with tempfile.TemporaryDirectory() as t:
+            f = os.path.join(t, 'i.json')
+            json.dump({'d': d, 'texts': self.TEXTS, 'names': [p['n'] for p in ps]}, open(f, 'w', encoding='utf-8'))
+            r = subprocess.run(['node', '-e', code, os.path.join(APP, 'static', 'plan.js'), f], capture_output=True, encoding='utf-8')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        js = json.loads(r.stdout)
+        self.assertEqual(js['find'], [[x['name'] for x in visit.find(t)] for t in self.TEXTS])
+        self.assertNotIn('경복궁', js['find'][0])
+        self.assertEqual(js['find'][2], [])
+        self.assertEqual(js['find'][3], ['코엑스 아쿠아리움', '리움미술관', '홍대'])
+        self.assertEqual(js['all'], home.best_day(d, ps, 0))
+        self.assertEqual(js['we'], home.best_day(d, ps, 0, True))
+        self.assertIn('DTEND;VALUE=DATE:20270101', js['ics'])
+        self.assertIn('SUMMARY:가\\, 나\\;', js['ics'])
+
+    def test_missing_forecast_keeps_closed_days(self):
+        snap = json.load(open(os.path.join(APP, 'data', 'snapshot.json'), encoding='utf-8'))
+        d = home.plan_data({}, snap, D(2026, 12, 28), 'http://x')
+        self.assertEqual(len(d['days']), 30)
+        p = next(p for p in d['places'] if p['n'] == '창덕궁')
+        self.assertEqual((p['c'][0], p['r']), (1, None))
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+
+@needs_data
+class BrowserTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from playwright.sync_api import sync_playwright
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.srv = ThreadingHTTPServer(('127.0.0.1', 0), partial(Quiet, directory=cls.tmp.name))
+        cls.site = f'http://localhost:{cls.srv.server_port}'
+        r = subprocess.run([sys.executable, '-X', 'utf8', 'build.py'], cwd=APP, capture_output=True, encoding='utf-8',
+                           env={**os.environ, 'SITE_URL': cls.site, 'BUMBIM_DIST': cls.tmp.name, 'BUMBIM_DATA': os.path.join(APP, 'data')})
+        assert r.returncode == 0, r.stderr
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+        cls.pw = sync_playwright().start()
+        cls.b = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.b.close(); cls.pw.stop(); cls.srv.shutdown(); cls.srv.server_close(); cls.tmp.cleanup()
+
+    def setUp(self):
+        self.ctx = self.b.new_context(viewport={'width': 390, 'height': 844}, accept_downloads=True)
+        self.pg = self.ctx.new_page()
+        self.reqs, self.errs = [], []
+        self.pg.on('request', lambda r: self.reqs.append((r.method, r.url, r.post_data)))
+        self.pg.on('pageerror', lambda x: self.errs.append(str(x)))
+        self.pg.goto(self.site + '/', wait_until='networkidle')
+        self.addCleanup(self.ctx.close)
+
+    def paste(self, text):
+        self.pg.fill('#txt', text)
+        self.pg.click('#plan button[type=submit]')
+
+    def test_first_screen(self):
+        for k in range(3):   # 예시 셋 모두
+            self.assertLessEqual(self.pg.evaluate('document.documentElement.scrollHeight'), 2500, k)
+            self.pg.click(f'[data-ex="{k}"]')
+        self.assertLessEqual(self.pg.evaluate('document.documentElement.scrollHeight'), 2500)
+        self.assertFalse([u for _, u, _ in self.reqs if 'wevva.github.io' in u], '배포된 파일을 부름')
+        self.assertTrue([u for _, u, _ in self.reqs if u == self.site + '/plan.js'])
+        self.assertNotIn('지금', self.pg.inner_text('body'))
+
+    def test_first_html_same_as_js(self):
+        ctx = self.b.new_context(java_script_enabled=False)
+        p2 = ctx.new_page(); p2.goto(self.site + '/')
+        norm = lambda t: ' '.join(t.split())
+        a = [norm(p2.text_content(q)).replace(' ', '') for q in ('#ans', '#res')]
+        opened = p2.locator('.stamp').count(); ctx.close()
+        self.assertGreater(opened, 0)
+        self.assertEqual(a[1], norm(self.pg.text_content('#res')).replace(' ', ''))
+        self.pg.click('#plan button[type=submit]')   # 브라우저에서 다시 그린 장면도 같다
+        self.assertEqual(a, [norm(self.pg.text_content(q)).replace(' ', '') for q in ('#ans', '#res')])
+        self.assertEqual(opened, self.pg.locator('.stamp').count())
+
+    def test_paste_stays_in_browser_and_is_text(self):
+        n = len(self.reqs)
+        self.paste('<img src=x onerror="window.hacked=1"> 비밀메모 창덕궁')
+        self.pg.wait_for_timeout(200)
+        self.assertEqual(self.reqs[n:], [])
+        self.assertIsNone(self.pg.evaluate('window.hacked || null'))
+        self.assertEqual(self.pg.locator('#res img').count(), 0)
+        self.assertIn('창덕궁', self.pg.inner_text('#res'))
+        self.assertNotIn('비밀메모', self.pg.evaluate('location.href + JSON.stringify(localStorage)'))
+
+    def test_messages(self):
+        self.paste('부산 해운대')
+        self.assertIn('찾지 못했습니다', self.pg.inner_text('#res'))
+        self.assertFalse(self.pg.is_visible('#ics'))
+        self.paste('')
+        self.assertIn('붙여 넣은 글이 없습니다', self.pg.inner_text('#res'))
+        none = next(p['n'] for p in json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8'))['places'] if not p['r'])
+        self.paste(none)
+        self.assertIn('날짜별 예보가 없는 곳', self.pg.inner_text('#res'))
+
+    def test_move_calendar_share(self):
+        self.pg.click('#move')
+        self.assertIn(self.pg.evaluate("new Date(document.getElementById('day').value).getUTCDay()"), (0, 6))
+        self.assertIn('가장 나은 날', self.pg.inner_text('#res'))
+        with self.pg.expect_download() as dl:
+            self.pg.click('#ics')
+        t = open(dl.value.path(), encoding='utf-8').read()
+        self.assertIn('BEGIN:VEVENT', t)
+        self.assertIn('출처: GenRank.com', t)
+        day = self.pg.input_value('#day')
+        self.pg.goto('about:blank')
+        self.pg.goto(self.site + '/#d=' + day + '&p=%EA%B2%BD%EB%B3%B5%EA%B6%81.%EB%AA%A8%EB%A5%B4%EB%8A%94%EA%B3%B3', wait_until='networkidle')
+        self.assertEqual(self.pg.input_value('#txt'), '경복궁')
+        self.assertEqual(self.pg.input_value('#day'), day)
+
+    def test_stamp_on_pasted_text(self):
+        self.pg.fill('#day', '2026-12-28') if '2026-12-28' in self.pg.evaluate("fetch('/plan.json').then(r=>r.json()).then(d=>d.days)") else self.skipTest('예보 기간 밖')
+        self.paste('첫날\n아침에 **창덕궁**은 꼭 가세요. <b>경복궁</b>도 좋습니다.\n성수동 산책')
+        self.assertEqual(self.pg.locator('.stamp').count(), 1)
+        self.assertIn('창덕궁은12월', self.pg.text_content('#ans'))
+        self.assertIn('<b>경복궁</b>도', self.pg.text_content('#ans'))
+        self.assertEqual(self.pg.locator('#ans .hit').all_inner_texts(), ['창덕궁', '경복궁', '성수동'])
+        self.assertEqual(self.pg.evaluate("document.getElementById('scene').nextElementSibling.id"), 'res')
+        self.paste('부산 해운대')
+        self.assertFalse(self.pg.is_visible('#scene'))
+
+    def test_long_answer_keeps_closed_lines(self):
+        names = [p['n'] for p in json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8'))['places']]
+        self.paste('\n'.join(names))
+        self.assertEqual(self.pg.locator('.paper p').count(), self.pg.locator('.paper p:has(.stamp)').count())
+
+    def test_saved_plan_changes(self):
+        self.paste('비밀메모 창덕궁과 경복궁')
+        self.pg.click('#keep')
+        self.assertNotIn('비밀메모', self.pg.evaluate('JSON.stringify(localStorage)'))
+        self.pg.reload(wait_until='networkidle')
+        self.assertIn('바뀐 것 없음', self.pg.inner_text('#saved'))
+        self.pg.evaluate("""() => { const v = JSON.parse(localStorage['bumbim.plan']); v.p.forEach(o => { if (o.n === '창덕궁') { o.c = o.c ? 0 : 1; o.r += 9; } else o.r += 4; }); localStorage['bumbim.plan'] = JSON.stringify(v); }""")
+        self.pg.reload(wait_until='networkidle')
+        t = self.pg.inner_text('#saved')
+        self.assertIn('바뀐 것 2개', t)      # 휴관 1, 집중률 9 차이 1. 4 차이는 알리지 않음
+        self.assertIn('덜 몰림', t)
+        self.pg.click('#saved button >> nth=0')
+        self.assertEqual(self.pg.input_value('#txt'), '창덕궁, 경복궁')
+        self.pg.click('#saved button >> nth=1')
+        self.assertIsNone(self.pg.evaluate("localStorage.getItem('bumbim.plan')"))
+        self.pg.evaluate("localStorage['bumbim.plan'] = '깨진 값'")
+        self.pg.reload(wait_until='networkidle')
+        self.assertFalse(self.pg.is_visible('#saved'))
+        self.assertEqual(self.errs, [])
+
+    def test_no_errors(self):
+        self.pg.click('[data-ex="2"]')
+        self.pg.wait_for_timeout(200)
+        self.assertEqual(self.errs, [])
+
+
+if __name__ == '__main__':
+    unittest.main()

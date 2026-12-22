@@ -1,0 +1,229 @@
+"""첫 화면(붙여넣기 → 쉬는 날 → 덜 몰리는 날)과 plan.json, 장소 이름표 페이지(/places/)를 만든다.
+비교는 언제나 같은 장소의 날짜끼리만 한다. 화면의 첫 결과는 여기서 HTML로 미리 만들고, 붙여넣은 뒤에는 static/plan.js 가 같은 규칙으로 다시 그린다."""
+import datetime as dt
+import html
+import json
+import os
+import re
+from urllib.parse import quote
+
+import closed_days
+import visit
+
+e = html.escape
+W = '월화수목금토일'
+GR = 'https://www.genrank.com/ko-kr'
+
+
+def day_ko(d):
+    return f'{d.month}월 {d.day}일({W[d.weekday()]})'
+
+
+def plan_data(kall, snap, today, site):
+    """plan.js 가 쓰는 데이터: 날짜 목록, 장소마다 별칭·날짜별 집중률·날짜별 휴관(1 쉼, 0 엶, null 모름)."""
+    days = sorted({x for v in kall.values() for x, _ in v['days'] if x >= f'{today:%Y%m%d}'})[:30]
+    if not days:  # 관광공사 예보를 못 받은 날에도 휴관일 확인은 되게
+        days = [f'{today + dt.timedelta(days=i):%Y%m%d}' for i in range(30)]
+    dates = [dt.date(int(x[:4]), int(x[4:6]), int(x[6:])) for x in days]
+    ents = {en['name']: en['slug'] for v in snap['genrank'].values() for en in v['entities']}
+    pl = []
+    for x in visit.entries():
+        m = dict(map(tuple, kall.get(x['knto'], {}).get('days', []))) if x['knto'] else {}
+        r = visit.RULES[x['rule']]
+        c = [visit.closed(x['rule'], d) for d in dates]
+        pl.append({'n': x['name'], 'a': x['alias'], 'k': x['knto'] if m else None, 'r': [round(m[d]) if d in m else None for d in days] if m else None,
+                   'c': [None if v is None else int(v) for v in c], 't': r['txt'], 'p': r.get('part'), 'src': r.get('src'), 'by': r.get('by'), 'o': int(bool(r.get('open'))),
+                   'u': f'{site}/p/{x["cd"]}/' if x['cd'] else None, 'g': f'{GR}/e/{quote(ents[x["ent"]])}' if x['ent'] in ents else None})
+    return {'days': [d.isoformat() for d in dates], 'places': pl, 'week': snap['week_start'], 'checked': visit.CHECKED,
+            'base': (snap.get('knto_info') or {}).get('base')}
+
+
+def score(ps, i):
+    """그날 일정 점수: (쉬는 곳 수, 장소마다 '그 장소의 30일 중 몇 번째로 낮은 날인가'의 평균). 집중률 값 자체를 장소끼리 더하지 않는다."""
+    shut = sum(p['c'][i] == 1 for p in ps)
+    ranks = []
+    for p in ps:
+        if p['r'] and p['r'][i] is not None:
+            v = [x for x in p['r'] if x is not None]
+            ranks.append(sum(x < p['r'][i] for x in v) / len(v))
+    return shut, round(sum(ranks) / len(ranks), 9) if ranks else 1
+
+
+def best_day(data, ps, i, weekend=False):
+    idx = [j for j, d in enumerate(data['days']) if not weekend or dt.date.fromisoformat(d).weekday() >= 5]
+    return min(idx, key=lambda j: (*score(ps, j), j)) if idx else i
+
+
+def lower_count(ps, i, j):
+    both = [p for p in ps if p['r'] and p['r'][i] is not None and p['r'][j] is not None]
+    return sum(p['r'][j] < p['r'][i] for p in both), sum(p['r'][j] > p['r'][i] for p in both), len(both)
+
+
+def windows(text, spans):
+    """장소가 처음 나온 자리의 앞 18자, 뒤 46자를 같은 줄 안에서 자른다. 겹치면 잇는다. plan.js windows() 와 같은 규칙."""
+    out = []
+    for s, t in spans:
+        ls, le = text.rfind('\n', 0, s) + 1, text.find('\n', t)
+        le = len(text) if le < 0 else le
+        a, b = max(ls, s - 18), min(le, t + 46)
+        if a > ls and text.find(' ', a, s) >= 0:
+            a = text.find(' ', a, s) + 1
+        if b < le and text.rfind(' ', t, b) >= 0:
+            b = text.rfind(' ', t, b)
+        if out and a <= out[-1]['b'] and out[-1]['ls'] == ls:
+            out[-1].update(b=max(b, out[-1]['b']), tail=max(b, out[-1]['b']) < le)
+            out[-1]['at'].append((s, t))
+        else:
+            out.append({'a': a, 'b': b, 'ls': ls, 'head': a > ls, 'tail': b < le, 'at': [(s, t)]})
+    return out
+
+
+def clean(t):
+    return re.sub(r'\s+', ' ', re.sub(r'[*_#`|]', '', t))
+
+
+def scene_html(data, text, spans, i):
+    """AI 답 위에 쉬는 날 도장. plan.js drawScene() 과 같은 구조. spans: (장소, 시작, 끝)."""
+    day = day_ko(dt.date.fromisoformat(data['days'][i]))
+    by = {s: p for p, s, _ in spans}
+    shut = sum(p['c'][i] == 1 for p, _, _ in spans)
+    head = f'{day}에 가면 {len(spans)}곳 가운데 <b>{shut}곳이 쉽니다</b>' if shut else f'{day}, 쉬는 날로 확인된 곳은 없습니다'
+    ps = ''
+    for w in windows(text, [(s, t) for _, s, t in spans]):
+        k, h = w['a'], '…' if w['head'] else ''
+        for s, t in w['at']:
+            off = by[s]['c'][i] == 1
+            josa = re.match(r'[*_]*(?:은|는|이|가|을|를|의|에|과|와|도|로|으로|에서)(?=[\s,.]|$)', text[t:w['b']]) if off else None  # 도장은 조사 뒤에
+            josa = josa.group() if josa else ''
+            h += e(clean(text[k:s])) + f'<b class="hit{" shut" if off else ""}">{e(clean(text[s:t]))}</b>{clean(josa)}' + (f'<span class="stamp"><small>{day}</small> 쉽니다</span>' if off else '')
+            k = t + len(josa)
+        ps += f'<p>{h}{e(clean(text[k:w["b"]]))}{"…" if w["tail"] else ""}</p>'
+    return f'<h2 id="scene-h">{head}</h2><div class="paper">{ps}</div>'
+
+
+def result_html(data, ps, i, weekend=True):
+    """static/plan.js 의 draw() 와 같은 구조."""
+    days = [dt.date.fromisoformat(d) for d in data['days']]
+    unk = [p for p in ps if p['c'][i] is None]
+    j = best_day(data, ps, i, weekend)
+    lis = []
+    for p in ps:
+        c = p['c'][i]
+        lab, cls = ('쉬는 날', 'shut') if c == 1 else ('확인 못 함', 'unk') if c is None else ('휴관일 없음', 'open') if p['o'] else ('여는 날', 'open')
+        rule = '' if not p['src'] else e(p['t']) + (f' · {e(p["p"])}' if p['p'] and c == 1 else '')
+        src = f' <a href="{e(p["src"])}" rel="noopener">{e(p["by"])}</a>' if p['src'] else ''
+        if p['r'] and p['r'][i] is not None:
+            crowd = f'집중률 {p["r"][i]}' + (f' → {day_ko(days[j])} {p["r"][j]}' if j != i and p['r'][j] is not None else '')
+        else:
+            crowd = '날짜별 예보가 없는 곳'
+        links = f'<a class="btn go" href="https://map.naver.com/p/search/{quote(p["n"])}" rel="noopener">길찾기</a>'
+        gr = f'{" · " if rule else ""}<a href="{p["g"]}" rel="noopener">GenRank.com</a>' if p['g'] else ''
+        name = f'<a href="{p["u"]}">{e(p["n"])}</a>' if p['u'] else e(p['n'])
+        lis.append(f'<li><p class="pn"><b>{name}</b><span class="tag {cls}">{lab}</span></p><p class="pd">{rule}{src}{gr}</p><p class="pc">{crowd}</p>{links}</li>')
+    lo, hi, n = lower_count(ps, i, j)
+    if j == i:
+        move = f'<h2 id="res-h" class="move">{day_ko(days[i])}이 앞으로 30일{"의 주말" if weekend else ""} 가운데 이 일정에 가장 나은 날입니다.</h2>'
+    else:
+        sj = sum(p['c'][j] == 1 for p in ps)
+        move = (f'<h2 id="res-h" class="move"><b>{day_ko(days[j])}</b>로 옮기면 {"쉬는 날로 확인된 곳이 없고" if not sj else f"쉬는 곳이 {sj}곳이고"}'
+                + ((f', 예보로는 {lo}곳이 덜, {hi}곳이 더 몰립니다.') if n else ' 날짜별 예보는 없습니다.') + '</h2><button class="btn" type="button" id="move">이날로 바꾸기</button>')
+    note = '<p class="note">집중률은 장소마다 그곳 기준으로 낸 예보라 같은 곳의 날짜끼리만 견줍니다. 높을수록 몰립니다.' + (f' 휴관일을 확인하지 못한 {len(unk)}곳은 가기 전에 직접 확인하세요.' if unk else '') + '</p>'
+    return f'{move}<ol class="plan">{"".join(lis)}</ol>{note}'
+
+
+def render(site, snap, data, examples, stats, kfind, week_link):
+    i = next((n for n, d in enumerate(data['days']) if n and dt.date.fromisoformat(d).weekday() == 0), 0)  # 다음 월요일
+    by = {p['n']: p for p in data['places']}
+    ex = examples[0]
+    spans = [(by[x['name']], s, t) for x, s, t in visit.find(ex['text'], spans=True)]
+    ps = [p for p, _, _ in spans]
+    res = result_html(data, ps, i)
+    btns = ''.join(f'<button class="btn" type="button" data-ex="{k}">{e(x["ai"])} 답</button>' for k, x in enumerate(examples))
+    opts = f'min="{data["days"][0]}" max="{data["days"][-1]}" value="{data["days"][i]}"'
+    ex_js = json.dumps(examples, ensure_ascii=False).replace('<', '\\u003c')
+    also = '' if kfind['shut'] * 2 <= kfind['n'] else f'한산한 날만 고르면 헛걸음하기 쉽습니다. 이런 곳 {kfind["n"]}곳 중 {kfind["shut"]}곳은 앞으로 30일 평일 가운데 예보가 가장 낮은 날이 쉬는 날입니다. '
+    find = f'''<section class="fact" aria-labelledby="fact-h"><h2 id="fact-h">AI는 쉬는 날을 거의 말해 주지 않습니다</h2>
+<p class="big">{stats["line"].replace(str(stats["right"]) + "번입니다", "<b>" + str(stats["right"]) + "번</b>입니다")}</p>
+<p>{also}<a href="{site}/method/">어떻게 셌나</a></p></section>'''
+    return f'''<header class="top">
+<p class="brand"><a href="{site}/">붐빔예보</a></p>
+<h1>AI가 추천한 서울, 그날 문 여나요?</h1>
+<p class="lede">AI에게 받은 답을 붙여 넣으면 쉬는 곳을 찾고 같은 곳이 덜 몰리는 날로 일정을 옮겨 줍니다.</p>
+</header>
+<main class="home">
+<section id="saved" class="saved" aria-live="polite" hidden></section>
+<section id="scene" class="scene" aria-live="polite" aria-labelledby="scene-h">
+<p class="who" id="who">{e(ex["ai"])}의 답, “{e(ex["q"])}”</p>
+<div id="ans">{scene_html(data, ex["text"], spans, i)}</div>
+<p class="note" id="exnote">답에서 발췌, 측정 주 {e(ex["week"])}, <a href="{GR}/q/{quote(ex["slug"])}" rel="noopener">GenRank.com 원문</a></p>
+</section>
+<form id="plan" aria-label="일정 확인">
+<label for="txt">내가 받은 AI 답으로 확인하기</label>
+<textarea id="txt" rows="3" maxlength="20000" placeholder="ChatGPT, Gemini 등에서 받은 답을 그대로 붙여 넣으세요">{e(ex["text"])}</textarea>
+<p class="ex"><span>실제 AI 답으로 해 보기</span>{btns}</p>
+<div class="when"><label>갈 날 <input type="date" id="day" {opts}></label>
+<label class="wk"><input type="checkbox" id="weekend" checked> 토·일 중에서 찾기</label></div>
+<button class="btn main" type="submit">이날 문 여는지 보기</button>
+<p class="note" id="where">글은 이 브라우저 안에서만 읽고 어디로도 보내지 않습니다.</p>
+</form>
+<section id="res" class="res" aria-live="polite" aria-labelledby="res-h">{res}</section>
+<div class="acts" id="acts"><button class="btn" type="button" id="ics">캘린더에 담기</button><button class="btn" type="button" id="share">일정 보내기</button><button class="btn" type="button" id="keep">저장하기</button><p class="note" id="kept" aria-live="polite" hidden></p></div>
+{find}
+<nav class="links" aria-label="더 보기">
+<a href="{site}/map/">서울 46곳 지도와 혼잡도</a>
+<a href="{site}/q/">AI에게 물은 질문 {week_link}개</a>
+<a href="{site}/places/">알아보는 장소와 휴관일</a>
+<a href="webcal://{site.split("://", 1)[1]}/feed.ics">주말 예보 캘린더 구독</a>
+</nav>
+</main>
+<script type="application/json" id="examples">{ex_js}</script>
+<script>window.PLAN_URL={json.dumps(site + "/plan.json")};window.HOME_URL={json.dumps(site + "/")};</script>
+<script src="{site}/plan.js" defer></script>'''
+
+
+def places_page(site, data):
+    rows = ''
+    for p in sorted(data['places'], key=lambda p: (p['src'] is None, p['o'], p['n'])):
+        src = f'<a href="{e(p["src"])}" rel="noopener">{e(p["by"])}</a>' if p['src'] else ''
+        nm = f'<a href="{p["u"]}">{e(p["n"])}</a>' if p['u'] else e(p['n'])
+        rows += f'<tr><th scope="row">{nm}</th><td>{e(p["t"])}{" · " + e(p["p"]) if p["p"] else ""} {src}</td><td>{"있음" if p["r"] else "없음"}</td></tr>'
+    known = sum(bool(p['src']) for p in data['places'])
+    return f'''<header class="top"><p class="brand"><a href="{site}/">붐빔예보</a></p>
+<h1>알아보는 서울 장소 {len(data["places"])}곳</h1>
+<p class="lede">붙여 넣은 글에서 이 이름들을 찾습니다. 휴관일은 공식 안내에서 직접 읽은 {known}곳만 적었고, 나머지는 짐작하지 않습니다.</p></header>
+<main><div class="heatwrap"><table class="gaptable"><thead><tr><th scope="col">장소</th><th scope="col">휴관일({e(data["checked"])} 확인)</th><th scope="col">30일 예보</th></tr></thead><tbody>{rows}</tbody></table></div>
+<p class="note">임시 휴관과 명절 운영은 반영하지 못합니다. 가기 전에 공식 안내를 한 번 더 확인하세요.</p>
+<p class="back"><a href="{site}/">← 내 일정 확인하기</a></p></main>'''
+
+
+def closed_finding(kall):
+    r = closed_days.table(kall) if all(x['knto'] in kall for x in visit.entries() if x['knto']) else []
+    return {'n': len(r), 'shut': sum(x['wk_low_closed'] for x in r), 'rows': r}
+
+
+def questions_page(site, qlist, snap):
+    li = ''.join(f'<li class="q"><a href="{site}/q/{d["slug"]}/"><span class="qt">“{e(d["text"])}”</span><span class="qa">AI가 답한 서울 {len(d["list"])}곳</span></a></li>' for d in qlist)
+    return f'''<header class="top"><p class="brand"><a href="{site}/">붐빔예보</a></p><h1>AI에게 물은 질문 {len(qlist)}개</h1>
+<p class="lede">GenRank.com이 AI 6곳에 물은 질문 가운데 서울 장소가 답에 나온 것입니다. 측정 주 {e(snap["week_start"])}.</p></header>
+<main><ol class="qs-grid">{li}</ol><p class="back"><a href="{site}/">← 내 일정 확인하기</a></p></main>'''
+
+
+def method_page(site, ans, kfind, snap):
+    rows = ''.join(f'<tr><th scope="row">{e(x["name"])}</th><td>{x["wk_low"][1].month}/{x["wk_low"][1].day}({W[x["wk_low"][1].weekday()]}) {x["wk_low"][0]:.0f}</td><td>{"쉬는 날" if x["wk_low_closed"] else "여는 날"}</td></tr>' for x in kfind['rows'])
+    wr = ''.join(f'<li>{e(x["ai"])}, “<a href="{GR}/q/{quote(x["slug"])}" rel="noopener">{e(x["q"])}</a>”(측정 주 {e(x["week"])}): {e(x["said"])}. 공식 안내는 {e(x["fact"])}.</li>' for x in ans.get('wrong', []))
+    return f'''<header class="top"><p class="brand"><a href="{site}/">붐빔예보</a></p><h1>어떻게 셌나</h1>
+<p class="lede">첫 화면의 숫자가 나온 방법과 한계입니다.</p></header>
+<main class="prose">
+<h2>AI 답은 쉬는 날을 말해 줄까</h2>
+<p>{ans["method"]}</p>
+<ul>{"".join(f"<li>{e(x)}</li>" for x in ans["results"])}</ul>
+{f"<h3>틀리게 말한 답</h3><ul>{wr}</ul>" if wr else ""}
+<h2>가장 한산한 평일과 쉬는 날</h2>
+<p>요일을 정해 쉬는 {kfind["n"]}곳마다 한국관광공사 30일 예측에서 평일 중 집중률이 가장 낮은 날을 찾아 휴관일과 맞췄습니다. 서로 다른 장소의 집중률은 견주지 않았습니다.</p>
+<table class="gaptable"><thead><tr><th scope="col">장소</th><th scope="col">평일 최저일</th><th scope="col">그날</th></tr></thead><tbody>{rows}</tbody></table>
+<h2>한계</h2>
+<ul><li>{e(ans["limit"])}</li>
+<li>쉬는 날이라 방문이 적어서 예보가 낮을 수 있습니다. 그래서 낮은 숫자만 보고 날을 고르면 닫힌 문 앞에 서게 됩니다.</li>
+<li>집중률은 관광지마다 그곳 기준으로 매긴 예측값입니다. 매뉴얼에 계산식이 없어 사람 수로 바꾸지 않습니다.</li>
+<li>임시 휴관, 명절 운영, 행사로 바뀐 일정은 반영하지 못합니다.</li></ul>
+<p class="back"><a href="{site}/">← 내 일정 확인하기</a></p></main>'''

@@ -1,0 +1,257 @@
+// 첫 화면: 붙여넣은 AI 답에서 장소를 찾아 쉬는 날과 덜 몰리는 날을 보여 준다.
+// 글은 이 브라우저 밖으로 나가지 않는다. 화면에는 textContent 로만 넣는다(HTML로 해석하지 않음).
+(function (root) {
+  var WD = '일월화수목금토';
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function parts(iso) { return iso.split('-').map(Number); }
+  function wday(iso) { var p = parts(iso); return new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay(); }
+  function dayKo(iso) { var p = parts(iso); return p[1] + '월 ' + p[2] + '일(' + WD[wday(iso)] + ')'; }
+
+  // 긴 이름부터 잡고, 한 번 잡은 글자는 다시 쓰지 않는다. '경복궁역'처럼 역 이름이면 건너뛴다. (visit.py find 와 같은 규칙)
+  function find(text, places) { return spans(text, places).map(function (x) { return x.p; }); }
+  function spans(text, places) {
+    var low = text.toLowerCase(), used = new Uint8Array(low.length), hit = {}, pairs = [];
+    places.forEach(function (p, i) { p.a.forEach(function (a) { pairs.push([a.toLowerCase(), i]); }); });
+    pairs.sort(function (x, y) { return y[0].length - x[0].length || (x[0] < y[0] ? -1 : 1); });
+    pairs.forEach(function (pr) {
+      var a = pr[0], s = low.indexOf(a);
+      while (s >= 0) {
+        var free = true, end = s + a.length;
+        for (var j = s; j < end; j++) if (used[j]) { free = false; break; }
+        if (free && a.length <= 2 && s && low[s - 1] >= '가' && low[s - 1] <= '힣') free = false;   // '아쿠아리움' 속 '리움'은 뺌
+        if (free) {
+          for (j = s; j < end; j++) used[j] = 1;
+          var station = low[end] === '역' && low[end + 1] !== '사';
+          if (!station && (!hit[pr[1]] || s < hit[pr[1]].s)) hit[pr[1]] = { p: places[pr[1]], s: s, e: end };
+        }
+        s = low.indexOf(a, s + 1);
+      }
+    });
+    return Object.keys(hit).map(function (i) { return hit[i]; }).sort(function (x, y) { return x.s - y.s; });
+  }
+
+  // 장소가 처음 나온 자리의 앞 18자, 뒤 46자를 같은 줄 안에서 자르고 겹치면 잇는다. (home.py windows 와 같은 규칙)
+  function windows(text, sp) {
+    var out = [];
+    sp.forEach(function (x) {
+      var ls = text.lastIndexOf('\n', x.s - 1) + 1, le = text.indexOf('\n', x.e), k, w = out[out.length - 1];
+      if (x.s === 0) ls = 0;
+      if (le < 0) le = text.length;
+      var a = Math.max(ls, x.s - 18), b = Math.min(le, x.e + 46);
+      if (a > ls) { k = text.indexOf(' ', a); if (k >= 0 && k < x.s) a = k + 1; }
+      if (b < le) { k = text.slice(x.e, b).lastIndexOf(' '); if (k >= 0) b = x.e + k; }
+      if (w && a <= w.b && w.ls === ls) { w.b = Math.max(b, w.b); w.tail = w.b < le; w.at.push(x); }
+      else out.push({ a: a, b: b, ls: ls, head: a > ls, tail: b < le, at: [x] });
+    });
+    return out;
+  }
+  function clean(t) { return t.replace(/[*_#`|]/g, '').replace(/\s+/g, ' '); }
+
+  // 저장한 일정(그때 값)과 새 데이터를 견준다. 집중률은 5 이상 달라졌을 때만 알린다.
+  function changes(sv, d) {
+    var i = d.days.indexOf(sv.d), out = [];
+    if (i < 0) return null;
+    sv.p.forEach(function (o) {
+      var p = d.places.filter(function (x) { return x.n === o.n; })[0]; if (!p) return;
+      var c = p.c[i], r = p.r ? p.r[i] : null;
+      if (c === 1 && o.c !== 1) out.push(o.n + ', 쉬는 날로 바뀜');
+      else if (c !== 1 && o.c === 1) out.push(o.n + (c === 0 ? ', 여는 날로 바뀜' : ', 휴관일 확인 안 됨으로 바뀜'));
+      if (r !== null && o.r !== null && Math.abs(r - o.r) >= 5) out.push(o.n + ', 집중률 ' + o.r + ' → ' + r + (r > o.r ? '(더 몰림)' : '(덜 몰림)'));
+    });
+    return out;
+  }
+
+  // 쉬는 곳이 적은 날 → 장소마다 '그 장소의 30일 중 낮은 쪽인가'의 평균이 낮은 날 → 빠른 날
+  function score(ps, i) {
+    var shut = 0, sum = 0, n = 0;
+    ps.forEach(function (p) {
+      if (p.c[i] === 1) shut++;
+      if (p.r && p.r[i] !== null) {
+        var v = p.r.filter(function (x) { return x !== null; });
+        sum += v.filter(function (x) { return x < p.r[i]; }).length / v.length; n++;
+      }
+    });
+    return [shut, n ? sum / n : 1];
+  }
+  function bestDay(days, ps, weekend, from) {
+    var best = -1, bs = null;
+    days.forEach(function (d, i) {
+      if (i < from || (weekend && wday(d) % 6 !== 0)) return;
+      var s = score(ps, i);
+      if (!bs || s[0] < bs[0] || (s[0] === bs[0] && s[1] < bs[1] - 1e-9)) { bs = s; best = i; }
+    });
+    return best;
+  }
+  function lower(ps, i, j) {
+    var both = ps.filter(function (p) { return p.r && p.r[i] !== null && p.r[j] !== null; });
+    return [both.filter(function (p) { return p.r[j] < p.r[i]; }).length, both.filter(function (p) { return p.r[j] > p.r[i]; }).length, both.length];
+  }
+  function icsText(t) { return t.replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\n/g, '\\n'); }
+  function ics(iso, title, desc, url, stamp) {
+    var p = parts(iso), n = new Date(Date.UTC(p[0], p[1] - 1, p[2] + 1)).toISOString().slice(0, 10).replace(/-/g, '');
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//bumbim//KO', 'BEGIN:VEVENT', 'UID:plan-' + iso + '-' + stamp + '@wevva.github.io', 'DTSTAMP:' + stamp,
+      'DTSTART;VALUE=DATE:' + iso.replace(/-/g, ''), 'DTEND;VALUE=DATE:' + n, 'SUMMARY:' + icsText(title), 'DESCRIPTION:' + icsText(desc), 'URL:' + url,
+      'BEGIN:VALARM', 'TRIGGER:-PT4H', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsText('내일 나들이, 휴관 공지를 한 번 더 확인하세요'), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n') + '\r\n';
+  }
+  var api = { find: find, spans: spans, windows: windows, changes: changes, score: score, bestDay: bestDay, lower: lower, dayKo: dayKo, ics: ics };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
+
+  var doc = root.document, $ = function (id) { return doc.getElementById(id); };
+  var form = $('plan'); if (!form) return;
+  var txt = $('txt'), day = $('day'), weekend = $('weekend'), res = $('res'), acts = $('acts'), exnote = $('exnote'), scene = $('scene'), ans = $('ans'), who = $('who'), saved = $('saved');
+  var examples = JSON.parse($('examples').textContent), D = null, cur = null;
+
+  function el(tag, cls, text) { var n = doc.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
+  function link(href, text, cls) { var a = el('a', cls, text); a.href = href; a.rel = 'noopener'; return a; }
+  function say(title, body) {
+    scene.hidden = true; res.textContent = ''; var h = el('h2', '', title); h.id = 'res-h'; res.appendChild(h);
+    if (body) res.appendChild(el('p', 'move', body)); acts.hidden = true; cur = null;
+  }
+
+  // 붙여 넣은 글 위에 도장. 글자는 모두 텍스트 노드로 들어간다.
+  function drawScene(text, sp, i) {
+    var iso = dayKo(D.days[i]), shut = sp.filter(function (x) { return x.p.c[i] === 1; }).length, h = el('h2'), paper = el('div', 'paper'), ws = windows(text, sp);
+    h.id = 'scene-h';
+    if (shut) { h.append(iso + '에 가면 ' + sp.length + '곳 가운데 '); h.appendChild(el('b', '', shut + '곳이 쉽니다')); } else h.textContent = iso + ', 쉬는 날로 확인된 곳은 없습니다';
+    if (ws.length > 6) {   // 긴 답은 쉬는 곳이 나온 부분만
+      var only = ws.filter(function (w) { return w.at.some(function (x) { return x.p.c[i] === 1; }); });
+      ws = only.length ? only : ws.slice(0, 6);
+    }
+    ws.forEach(function (w) {
+      var p = el('p', '', w.head ? '…' : ''), k = w.a;
+      w.at.forEach(function (x) {
+        var off = x.p.c[i] === 1;
+        p.append(clean(text.slice(k, x.s))); p.appendChild(el('b', off ? 'hit shut' : 'hit', clean(text.slice(x.s, x.e)))); k = x.e;
+        var josa = off && /^[*_]*(?:은|는|이|가|을|를|의|에|과|와|도|로|으로|에서)(?=[\s,.]|$)/.exec(text.slice(x.e, w.b)); if (josa) { p.append(clean(josa[0])); k += josa[0].length; }   // 도장은 조사 뒤에
+        if (off) { var st = el('span', 'stamp'); st.appendChild(el('small', '', iso)); st.append(' 쉽니다'); p.appendChild(st); }
+      });
+      p.append(clean(text.slice(k, w.b)) + (w.tail ? '…' : '')); paper.appendChild(p);
+    });
+    ans.textContent = ''; ans.appendChild(h); ans.appendChild(paper); scene.hidden = false;
+  }
+  // 직접 해 본 뒤에는 장면을 입력칸 아래, 결과 바로 위에 둔다. 보고 있던 자리는 그대로 둔다.
+  function dock() {
+    if (scene.nextElementSibling === res) return;
+    var t = form.getBoundingClientRect().top; res.parentNode.insertBefore(scene, res); root.scrollBy(0, form.getBoundingClientRect().top - t);
+  }
+
+  function draw(ps, i, j) {
+    var iso = D.days[i];
+    var unk = ps.filter(function (p) { return p.c[i] === null; }).length;
+    res.textContent = '';
+    var mv = el('h2', 'move'); mv.id = 'res-h';
+    if (j === i) mv.textContent = dayKo(iso) + '이 ' + (weekend.checked ? '앞으로 30일의 주말' : '앞으로 30일') + ' 가운데 이 일정에 가장 나은 날입니다.';
+    else {
+      var sj = score(ps, j)[0], lo = lower(ps, i, j);
+      mv.appendChild(el('b', '', dayKo(D.days[j])));
+      mv.append('로 옮기면 ' + (sj ? '쉬는 곳이 ' + sj + '곳이고' : '쉬는 날로 확인된 곳이 없고') + (lo[2] ? ', 예보로는 ' + lo[0] + '곳이 덜, ' + lo[1] + '곳이 더 몰립니다.' : ' 날짜별 예보는 없습니다.'));
+    }
+    res.appendChild(mv);
+    if (j !== i) {
+      var b = el('button', 'btn', '이날로 바꾸기'); b.type = 'button'; b.id = 'move';
+      b.addEventListener('click', function () { day.value = D.days[j]; dock(); drawScene(txt.value, spans(txt.value, D.places), j); draw(ps, j, j); show(); }); res.appendChild(b);
+    }
+    var ol = el('ol', 'plan');
+    ps.forEach(function (p) {
+      var c = p.c[i], li = el('li'), pn = el('p', 'pn'), nb = el('b');
+      if (p.u) nb.appendChild(link(p.u, p.n)); else nb.textContent = p.n;
+      pn.appendChild(nb);
+      pn.appendChild(el('span', 'tag ' + (c === 1 ? 'shut' : c === null ? 'unk' : 'open'), c === 1 ? '쉬는 날' : c === null ? '확인 못 함' : p.o ? '휴관일 없음' : '여는 날'));
+      li.appendChild(pn);
+      var pd = el('p', 'pd');
+      if (p.src) { pd.append(p.t + (p.p && c === 1 ? ' · ' + p.p : '')); pd.append(' '); pd.appendChild(link(p.src, p.by)); }
+      if (p.g) { if (p.src) pd.append(' · '); pd.appendChild(link(p.g, 'GenRank.com')); }
+      li.appendChild(pd);
+      li.appendChild(el('p', 'pc', p.r && p.r[i] !== null ? '집중률 ' + p.r[i] + (j !== i && p.r[j] !== null ? ' → ' + dayKo(D.days[j]) + ' ' + p.r[j] : '') : '날짜별 예보가 없는 곳'));
+      li.appendChild(link('https://map.naver.com/p/search/' + encodeURIComponent(p.n), '길찾기', 'btn go'));
+      ol.appendChild(li);
+    });
+    res.appendChild(ol);
+    res.appendChild(el('p', 'note', '집중률은 장소마다 그곳 기준으로 낸 예보라 같은 곳의 날짜끼리만 견줍니다. 높을수록 몰립니다.' + (unk ? ' 휴관일을 확인하지 못한 ' + unk + '곳은 가기 전에 직접 확인하세요.' : '')));
+    acts.hidden = false; $('kept').hidden = true; cur = { ps: ps, i: i };
+  }
+
+  // 페이지가 어제 만들어졌어도 지난 날짜는 권하지 않는다(한국 시간)
+  function todayIdx() {
+    var t = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), i = 0;
+    while (i < D.days.length - 1 && D.days[i] < t) i++;
+    return i;
+  }
+
+  function show() { (scene.hidden ? res : scene).scrollIntoView({ block: 'start', behavior: root.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+  function run(scroll, first) {
+    if (!D) { say('데이터를 불러오는 중입니다'); return; }
+    if (!first) dock();
+    var sp = spans(txt.value, D.places), ps = sp.map(function (x) { return x.p; }), i = D.days.indexOf(day.value);
+    if (!txt.value.trim()) { say('붙여 넣은 글이 없습니다', 'AI에게 받은 답을 붙여 넣거나 위의 예시를 눌러 보세요.'); }
+    else if (!ps.length) {
+      say('아는 장소를 찾지 못했습니다', '서울 ' + D.places.length + '곳의 이름만 알아봅니다. 식당이나 다른 지역은 찾지 못합니다.');
+      res.appendChild(link(root.HOME_URL + 'places/', '알아보는 장소 보기'));
+    } else if (i < 0) say('그 날짜의 예보가 없습니다', dayKo(D.days[0]) + '부터 ' + dayKo(D.days[D.days.length - 1]) + ' 사이에서 골라 주세요.');
+    else { var j = bestDay(D.days, ps, weekend.checked, todayIdx()); if (!first) drawScene(txt.value, sp, i); draw(ps, i, j < 0 ? i : j); }
+    if (scroll) show();
+  }
+
+  form.addEventListener('submit', function (ev) { ev.preventDefault(); run(true); });
+  day.addEventListener('change', function () { run(false); });
+  weekend.addEventListener('change', function () { run(false); });
+  txt.addEventListener('input', function () { exnote.hidden = true; who.textContent = '붙여 넣은 글'; });
+  form.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-ex]'); if (!b) return;
+    var x = examples[Number(b.dataset.ex)];
+    txt.value = x.text; who.textContent = x.ai + '의 답, “' + x.q + '”'; exnote.hidden = false; exnote.textContent = '답에서 발췌, 측정 주 ' + x.week + ', ';
+    exnote.appendChild(link('https://www.genrank.com/ko-kr/q/' + encodeURIComponent(x.slug), 'GenRank.com 원문'));
+    run(true);
+  });
+
+  function summary() {
+    var iso = D.days[cur.i], shut = cur.ps.filter(function (p) { return p.c[cur.i] === 1; }).map(function (p) { return p.n; });
+    return dayKo(iso) + ' 서울 나들이\n' + cur.ps.map(function (p) { return p.n; }).join(', ') + (shut.length ? '\n이날 쉬는 곳: ' + shut.join(', ') : '');
+  }
+  // 받는 사람은 장소 번호와 날짜만 담긴 주소를 연다. # 뒤는 서버로 보내지지 않고, 붙여 넣은 글은 넣지 않는다.
+  function shareUrl() { return root.HOME_URL + '#d=' + D.days[cur.i] + '&p=' + cur.ps.map(function (p) { return encodeURIComponent(p.n); }).join('.'); }
+  $('ics').addEventListener('click', function () {
+    if (!cur) return;
+    var stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z', a = el('a');
+    a.href = URL.createObjectURL(new Blob([ics(D.days[cur.i], '서울 나들이: ' + cur.ps.map(function (p) { return p.n; }).slice(0, 3).join(', '), summary() + '\n출처: GenRank.com, 한국관광공사', root.HOME_URL, stamp)], { type: 'text/calendar' }));
+    a.download = '서울나들이-' + D.days[cur.i] + '.ics'; a.click();
+  });
+  $('share').addEventListener('click', function () {
+    if (!cur) return;
+    var b = this, t = summary(), u = shareUrl();
+    if (root.navigator.share) { root.navigator.share({ title: '서울 나들이 일정', text: t, url: u }).catch(function () {}); return; }
+    root.navigator.clipboard.writeText(t + '\n' + u).then(function () { b.textContent = '복사했습니다'; }, function () { b.textContent = '복사하지 못했습니다'; });
+  });
+
+  function fromHash() {
+    var m = /^#d=(\d{4}-\d\d-\d\d)&p=(.+)$/.exec(root.location.hash); if (!m) return;
+    var names = m[2].split('.').map(function (x) { try { return decodeURIComponent(x); } catch (err) { return ''; } });
+    var ok = D.places.filter(function (p) { return names.indexOf(p.n) >= 0; }); if (!ok.length) return;
+    txt.value = names.filter(function (n) { return ok.some(function (p) { return p.n === n; }); }).join(', '); day.value = m[1]; exnote.hidden = true; who.textContent = '받은 일정'; run(false);
+  }
+
+  // 저장한 일정: 이 브라우저에 날짜, 장소 이름, 그때의 집중률과 휴관만 둔다. 붙여 넣은 글은 저장하지 않는다.
+  var KEY = 'bumbim.plan';
+  function store(v) { try { if (v === undefined) return JSON.parse(root.localStorage.getItem(KEY)); if (v) root.localStorage.setItem(KEY, JSON.stringify(v)); else root.localStorage.removeItem(KEY); return true; } catch (err) { return null; } }
+  function drawSaved() {
+    var sv = store(); saved.textContent = ''; saved.hidden = true;
+    if (!sv || !Array.isArray(sv.p) || !D) return;
+    var ch = changes(sv, D);
+    if (ch === null || D.days.indexOf(sv.d) < todayIdx()) { store(null); return; }   // 지난 일정
+    saved.appendChild(el('h2', '', '저장한 일정 ' + dayKo(sv.d) + (ch.length ? ', 바뀐 것 ' + ch.length + '개' : ', 바뀐 것 없음')));
+    saved.appendChild(el('p', '', sv.p.map(function (o) { return o.n; }).join(', ') + ' (' + dayKo(sv.t) + ' 저장)'));
+    if (ch.length) { var ul = el('ul'); ch.forEach(function (c) { ul.appendChild(el('li', '', c)); }); saved.appendChild(ul); }
+    var o = el('button', 'btn', '일정 열기'), x = el('button', 'btn', '지우기'); o.type = x.type = 'button';
+    o.addEventListener('click', function () { txt.value = sv.p.map(function (q) { return q.n; }).join(', '); day.value = sv.d; exnote.hidden = true; who.textContent = '저장한 일정'; run(true); });
+    x.addEventListener('click', function () { store(null); drawSaved(); });
+    saved.appendChild(o); saved.appendChild(x); saved.hidden = false;
+  }
+  $('keep').addEventListener('click', function () {
+    if (!cur) return;
+    var ok = store({ d: D.days[cur.i], t: new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), p: cur.ps.map(function (p) { return { n: p.n, c: p.c[cur.i], r: p.r ? p.r[cur.i] : null }; }) });
+    $('kept').textContent = ok ? '이 브라우저에 저장했습니다. 다시 열면 휴관일과 집중률이 바뀌었는지 맨 위에 보여 줍니다.' : '이 브라우저에는 저장할 수 없습니다.'; $('kept').hidden = false;
+  });
+  fetch(root.PLAN_URL).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (d) {
+    D = d; drawSaved(); if (root.location.hash) fromHash(); if (!cur) run(false, txt.value === txt.defaultValue && day.value === day.defaultValue);
+  }).catch(function () { say('데이터를 불러오지 못했습니다', '연결을 확인하고 새로 고쳐 주세요. 아래 지도와 장소 페이지는 그대로 볼 수 있습니다.'); });
+})(typeof window !== 'undefined' ? window : this);

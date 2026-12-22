@@ -1,4 +1,4 @@
-"""공유 그림(1200×630 PNG). 장소마다 '지금 혼잡도 + AI 몇 곳 추천'을 큰 글씨로."""
+"""공유 그림(1200×630 PNG). 장소마다 '기준 시각의 혼잡도 + AI 몇 곳 추천'을 큰 글씨로."""
 import os
 from PIL import Image, ImageDraw, ImageFont
 
@@ -38,14 +38,18 @@ def make_all(rows, snap, out_dir):
         bt = r['bt']
         sub = f'{bt["time"][11:16]}에 가면 {bt["level"]} 예보' if bt else '앞으로 12시간 혼잡 예보 보기'
         card(os.path.join(out_dir, r['p']['cd'] + '.png'), r['p']['short'], r['c'].get('level'), r['n'], sub, foot)
-    busy = sum(1 for r in rows if r['n'] == 6 and r['c'].get('level') in ('약간 붐빔', '붐빔'))
-    tot = sum(1 for r in rows if r['n'] == 6)
-    card(os.path.join(out_dir, 'index.png'), 'AI가 추천한 서울 명소', '지금 붐빌까', 6,
-         f'AI 6곳이 모두 추천한 {tot}곳 중 {busy}곳이 지금 붐빔 이상', foot)
+    im = Image.new('RGB', (1200, 630), PAPER)
+    d = ImageDraw.Draw(im)
+    d.text((72, 60), '붐빔예보', font=font(34), fill=INK)
+    d.text((72, 160), 'AI가 추천한 서울,', font=font(92), fill=INK)
+    d.text((72, 280), '그날 문 여나요?', font=font(92), fill=INK)
+    d.text((72, 440), 'AI 답을 붙여 넣으면 쉬는 곳과 덜 몰리는 날을 찾아 줍니다', font=font(38, False), fill=INK)
+    d.text((72, 566), '출처: GenRank.com, 한국관광공사, 각 기관 공식 안내', font=font(22, False), fill=(90, 90, 90))
+    im.save(os.path.join(out_dir, 'index.png'), optimize=True)
 
 
 def question_cards(qlist, by_cd, snap, out_dir):
-    """질문마다 공유 그림: 질문 + 'AI 답 n곳 · 지금 붐빔 k곳'."""
+    """질문마다 공유 그림: 질문 + 'AI 답 n곳 · 기준 시각에 붐빔 k곳'."""
     t = snap['crowd_info'].get('data_time') or ''
     for d in qlist:
         im = Image.new('RGB', (1200, 630), PAPER)
@@ -57,7 +61,7 @@ def question_cards(qlist, by_cd, snap, out_dir):
         busy = len(d['busy'])
         dr.text((72, 300), f'AI가 답한 서울 {len(d["list"])}곳', font=font(52), fill=INK)
         col = LEVEL_COLOR['붐빔'] if busy else LEVEL_COLOR['여유']
-        label = f'지금 붐빔 이상 {busy}곳' if busy else '지금 붐비는 곳 없음'
+        label = f'{t[5:16]} 약간 붐빔 이상 {busy}곳' if busy else f'{t[5:16]} 붐비는 곳 없음'
         w = dr.textlength(label, font=font(52))
         dr.rectangle([72, 380, 72 + w + 48, 460], fill=col)
         dr.text((96, 388), label, font=font(52), fill=(255, 255, 255))
