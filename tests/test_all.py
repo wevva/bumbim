@@ -219,7 +219,7 @@ class DesignTest(unittest.TestCase):
         tokens = re.findall(r'--(paper|ink|soft|line|l0|l1|l2|l3):\s*(#[0-9a-f]{6})', css)
         self.assertEqual(len(tokens), 8)
         emoji = re.compile('[\U0001F300-\U0001FAFF\u2600-\u27BF]')
-        for name in ['build.py', 'home.py', os.path.join('static', 'plan.js'), os.path.join('static', 'app.js'), os.path.join('static', 'style.css')]:
+        for name in ['build.py', 'home.py', os.path.join('static', 'plan.js'), os.path.join('static', 'load.js'), os.path.join('static', 'app.js'), os.path.join('static', 'style.css')]:
             self.assertIsNone(emoji.search(open(os.path.join(APP, name), encoding='utf-8').read()), name)
 
 

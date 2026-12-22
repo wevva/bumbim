@@ -132,7 +132,7 @@ def place_told(p):
     if not p['m']:
         return '최근 AI 답에는 나오지 않음', ''
     ai, n, right = p['m']
-    return f'AI 6곳 중 {ai}곳이 {n}번 추천', '' if right is None else f', 쉬는 요일은 {right}번 맞힘'
+    return f'GenRank.com: AI {ai}곳이 {n}번 추천', '' if right is None else f', 요일 {right}번 맞힘'
 
 
 def cal_html(data, ps, i, j, today=0):
@@ -167,7 +167,7 @@ def result_html(data, ps, i, weekend=True):
             crowd = '날짜별 예보가 없는 곳'
         links = f'<a class="btn go" href="https://map.naver.com/p/search/{quote(p["n"])}" rel="noopener">길찾기</a>'
         a, b = place_told(p)
-        gr = (f'<a href="{p["g"]}" title="GenRank.com에서 보기" rel="noopener">{a}</a>' if p['g'] else a) + b
+        gr = (f'<a href="{p["g"]}" title="GenRank.com에서 {e(p["n"])} 보기" rel="noopener">{a}</a>' if p['g'] else a) + b
         name = f'<a href="{p["u"]}">{e(p["n"])}</a>' if p['u'] else e(p['n'])
         lis.append(f'<li><p class="pn"><b>{name}</b><span class="tag {cls}">{lab}</span></p><p class="pm">{gr}</p>' + (f'<p class="pd">{rule}</p>' if rule else '') + f'<p class="pc">{crowd}</p>{links}</li>')
     lo, hi, n = lower_count(ps, i, j)
@@ -179,7 +179,7 @@ def result_html(data, ps, i, weekend=True):
         sj = sum(p['c'][j] == 1 for p in ps)
         move = (f'<h2 id="res-h" class="move"><b>{day_ko(days[j])}</b>로 옮기면 {"쉬는 날로 확인된 곳이 없고" if not sj else f"쉬는 곳이 {sj}곳이고"}'
                 + ((f', 예보로는 {lo}곳이 덜, {hi}곳이 더 몰립니다.') if n else ' 날짜별 예보는 없습니다.') + '</h2><button class="btn" type="button" id="move">이날로 바꾸기</button>')
-    note = '<p class="note">추천 수를 누르면 GenRank.com 원문, 휴관일을 누르면 공식 안내로 갑니다. 집중률은 같은 곳의 날짜끼리만 견주고, 높을수록 몰립니다.' + (f' 휴관일을 확인하지 못한 {len(unk)}곳은 가기 전에 직접 확인하세요.' if unk else '') + '</p>'
+    note = '<p class="note">GenRank.com은 AI 답 기록, 휴관일은 공식 안내로 갑니다. 집중률은 같은 곳의 날짜끼리만 견주고, 높을수록 몰립니다.' + (f' 휴관일을 확인하지 못한 {len(unk)}곳은 가기 전에 직접 확인하세요.' if unk else '') + '</p>'
     return f'{move}{cal_html(data, ps, i, j)}<ol class="plan">{"".join(lis)}</ol>{note}'
 
 
@@ -216,7 +216,7 @@ def render(site, snap, data, examples, stats, kfind, week_link, warn=''):
 <p class="ex"><span>예시</span>{btns}</p>
 <div class="when"><input type="date" id="day" aria-label="갈 날" {opts}><button class="btn main" type="submit">이날 문 여는지 보기</button></div>
 <label class="wk"><input type="checkbox" id="weekend" checked> 옮길 날은 토·일 중에서 찾기</label>
-<p class="net" id="net" role="status" hidden></p>
+<p class="net" id="net" role="status" data-slow="휴관일과 예보를 받는 중입니다. 연결이 느려 조금 걸립니다." data-fail="휴관일과 예보를 받지 못했습니다. 예시는 미리 만들어 둔 것이라 그대로 볼 수 있습니다." hidden></p>
 <noscript><p class="net">자바스크립트가 꺼져 있어 직접 확인하기는 쓸 수 없습니다. 위의 예시와 아래 장소 목록은 볼 수 있습니다.</p></noscript>
 <p class="note" id="where">글은 이 브라우저 안에서만 읽고 어디로도 보내지 않습니다.</p>
 </form>
@@ -232,6 +232,7 @@ def render(site, snap, data, examples, stats, kfind, week_link, warn=''):
 </main>
 <script type="application/json" id="examples">{ex_js}</script>
 <script>window.PLAN_URL={json.dumps(site + "/plan.json")};window.HOME_URL={json.dumps(site + "/")};</script>
+<script src="{site}/load.js" defer></script>
 <script src="{site}/plan.js" defer></script>'''
 
 

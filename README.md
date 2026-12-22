@@ -89,13 +89,13 @@ FAULT="genrank=500,seoul=timeout" python fetch.py   # 장애 주입: 지난 값 
 | 이 서비스가 아니면 몰랐던 사실 | `data/answer_labels.json` 문장별 판정, `closed_days.py:16` 최저일과 휴관일, 화면은 `/method/` |
 | 넣은 것에 따라 결과가 바뀜 | `static/plan.js:12` 장소 찾기, `static/plan.js:141` 글 위 도장, `static/plan.js:88` 날짜 고르기 |
 | 결과로 이어서 할 일 | `static/plan.js:186` 날짜 바꾸기·길찾기, `static/plan.js:297` 그림으로 보내기, `static/plan.js:113` AI에게 되묻기, `static/plan.js:285` 일정 보내기 |
-| 다시 찾아올 이유 | `build.py:541` 주말 예보 구독, `static/plan.js:63` 저장한 일정의 바뀐 것, `static/app.js:137` 저장한 장소의 지난번 비교 |
-| 붙여넣은 글을 보내지 않음 | `static/plan.js`는 `plan.json` 하나만 받고 화면에는 `textContent`로만 넣음. 시험 `tests/test_plan.py:155` |
-| 빈 결과·느린 응답·오류 | `static/plan.js:363` 3초 넘으면 느리다고 알림·15초면 그만두고 다시 불러오기 단추, `static/plan.js:241` 못 찾음, `static/plan.js:218` 예보 없음, 시험 `test_failed_and_slow_data`, `build.py:186` 서울시 장애, `build.py:191` GenRank 장애. 실제 화면은 `docs/screens.png` 아랫줄 |
+| 다시 찾아올 이유 | `build.py:542` 주말 예보 구독, `static/plan.js:63` 저장한 일정의 바뀐 것, `static/app.js:137` 저장한 장소의 지난번 비교 |
+| 붙여넣은 글을 보내지 않음 | `static/load.js`가 `plan.json` 하나만 받고 화면에는 `textContent`로만 넣음. 시험 `tests/test_plan.py:155` |
+| 빈 결과·느린 응답·오류 | 받기와 안내만 모은 `static/load.js`(3초 넘으면 느리다고 알림, 15초·오류·빈 자료면 다시 불러오기 단추). 문구는 첫 HTML의 `#net`(`home.py:219`). `static/plan.js:241` 장소를 못 찾음, `static/plan.js:218` 예보 없음, `build.py:187` 서울시 장애, `build.py:192` GenRank 장애. 시험 `tests/test_plan.py:279`, 실제 화면은 `docs/screens.png` 아랫줄 |
 | 응답 저장·주간 갱신 | `fetch.py:71` 측정 주별 저장, `fetch.py:104` 새 주 확인 |
-| 디자인 | `static/style.css:3` 색 토큰 8개, `tests/test_all.py:212` 흔한 AI 디자인이 없는지 시험, `tests/layout_check.py` 네 가지 폭, `tests/phone_report.py`가 잰 휴대폰 값과 화면 여섯 장(`docs/phone.md`) |
+| 디자인 | `static/style.css:3` 색 토큰, `static/style.css:26`부터 휴대폰 첫 화면(도장, 달력, 목록 순서대로), `tests/test_all.py:212` 흔한 AI 디자인이 없는지 시험, `tests/layout_check.py` 네 가지 폭, `tests/phone_report.py`가 잰 휴대폰 값과 화면 여섯 장(`docs/phone.md`) |
 | 검색 노출 | 정적 생성, 페이지마다 title·description·og:image(`build.py:65`), 장소 46·질문 59개 개별 주소, JSON-LD, sitemap |
-| GenRank.com 연결 | 결과의 장소마다 추천 수에 엔터티 링크(`home.py:152`), `/places/`와 `/method/` 표의 장소마다 링크, 모든 페이지의 출처 줄에 카테고리 링크(`build.py:105`), 예시와 `/method/`에 질문 링크와 측정 주 |
+| GenRank.com 연결 | 결과의 장소마다 "GenRank.com: AI 5곳이 29번 추천"처럼 그 장소 페이지로 가는 링크(`home.py:152`), `/places/`와 `/method/` 표의 장소마다 링크, 모든 페이지의 출처 줄에 카테고리 링크(`build.py:105`), 예시와 `/method/`에 질문 링크와 측정 주 |
 | API 키 | 환경변수·`.env`에서만 읽음, `tests/test_all.py:199` |
 
 ## 참고한 수상작 (오픈데이터·실시간 데이터 대회)
@@ -127,8 +127,8 @@ FAULT="genrank=500,seoul=timeout" python fetch.py   # 장애 주입: 지난 값 
 - 쉬는 날만 붉은 칸으로 채우고 나머지 상태는 글자로만 적음. 노란 칸과 주황 칸의 글자는 읽히도록 먹색
 - 30일 막대: 평일은 옅은 회색, 주말은 먹색, 주말 중 가장 덜 몰릴 날만 초록에 테두리. 색을 늘리지 않고 혼잡 4단계 색을 그대로 씀
 - 첫 화면의 주인공은 종이에 옮긴 AI 답과 붉은 도장. 도장은 열 때 한 번 찍히고, 움직임을 줄인 기기에서는 바로 보임. 나머지는 상자 없이 굵은 선으로 입력, 결과, 찾은 사실을 나눔
-- **휴대폰(390px)**: 첫 화면 길이 2,367px(이전 약 13,800px). 30일 달력은 7칸에 높이 44px라 엄지로 누를 수 있음. 장소마다 이름과 상태, AI 추천 수, 휴관 규칙, 집중률을 쌓고 길찾기는 오른쪽. 900px가 넘으면 왼쪽에 입력, 오른쪽에 결과. `tests/layout_check.py`로 360·390·768·1280px의 8개 페이지에서 가로 넘침 0, 콘솔 오류 0, 36px 미만 버튼 0을 확인
-- 속도: 첫 화면은 지도를 부르지 않음. 요청 4개, 받는 자원 100KB(390px, 캐시 없음, 로컬에서 3회 측정)
+- **휴대폰(390px)**: 첫 화면 길이 2,364px(이전 약 13,800px). 30일 달력은 7칸에 높이 44px라 엄지로 누를 수 있음. 장소마다 이름과 상태, AI 추천 수, 휴관 규칙, 집중률을 쌓고 길찾기는 오른쪽. 900px가 넘으면 왼쪽에 입력, 오른쪽에 결과. `tests/layout_check.py`로 360·390·768·1280px의 8개 페이지에서 가로 넘침 0, 콘솔 오류 0, 36px 미만 버튼 0을 확인
+- 속도: 첫 화면은 지도를 부르지 않음. 요청 5개, 받는 자원 101KB(390px, 캐시 없음, 로컬에서 3회 측정)
 
 ## 만든 과정
 
@@ -151,6 +151,7 @@ FAULT="genrank=500,seoul=timeout" python fetch.py   # 장애 주입: 지난 값 
 | 4차 | 66.0 | 121곳 비교 | 동선이 다른 참가작과 겹친다는 평 → 동선은 질문 페이지에 접어 두고 비교를 첫 화면으로 |
 | 5차 | 68.2 | 관광공사 30일 예측 | AI 추천에 혼잡도를 더한 형식이 흔하다는 평 → "대신 갈 곳" |
 | 6차 | 67.9 | 휴관일 도장, 날짜 옮기기 | GenRank.com 데이터가 핵심 결과에 덜 보인다는 평 → 넣은 장소마다 AI 추천 수와 쉬는 요일을 맞힌 수, 30일 달력, 그림으로 보내기, 느린 응답 안내 |
+| 7차 | 69.2 | 장소마다 GenRank.com 집계, 30일 달력, 느린 응답 안내 | 오류 안내를 코드에서 찾을 수 없다는 평 → 받기와 안내를 `static/load.js`로 분리, 링크 글자에 GenRank.com 표시 |
 
 **5차 뒤에 첫 화면을 새로 만들었습니다.** "대신 갈 곳"은 롯데월드타워 대신 방이동 생태경관 보전지역처럼 어색한 짝을 냈고, 서로 견줄 수 없는 집중률을 견주고 있었습니다. 그래서 같은 장소의 날짜 비교와 휴관일로 바꿨습니다. 만들기 전에 AI 답이 휴관일을 정말 빠뜨리는지 원문으로 먼저 확인했습니다.
 

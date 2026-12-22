@@ -108,7 +108,7 @@
     if (j.length) return ['AI는 요일을 정해 쉬는 ' + j.length + '곳을 ' + weeks + '주 동안 ' + sum(j, 1) + '번 추천하면서 쉬는 요일은 ', sum(j, 2) + '번', ' 맞게 말했습니다.'];
     return ['AI는 이 가운데 ' + m.length + '곳을 ' + weeks + '주 동안 ', sum(m, 1) + '번', ' 추천했습니다.'];
   }
-  function placeTold(p) { return p.m ? ['AI 6곳 중 ' + p.m[0] + '곳이 ' + p.m[1] + '번 추천', p.m[2] === null ? '' : ', 쉬는 요일은 ' + p.m[2] + '번 맞힘'] : ['최근 AI 답에는 나오지 않음', '']; }
+  function placeTold(p) { return p.m ? ['GenRank.com: AI ' + p.m[0] + '곳이 ' + p.m[1] + '번 추천', p.m[2] === null ? '' : ', 요일 ' + p.m[2] + '번 맞힘'] : ['최근 AI 답에는 나오지 않음', '']; }
   // AI에게 다시 보낼 말. 쉬는 곳과 옮길 날, 근거 주소만 적는다.
   function askText(ps, days, i, j) {
     var shut = ps.filter(function (p) { return p.c[i] === 1; }), move = j !== i && better(ps, i, j);
@@ -211,7 +211,7 @@
       pn.appendChild(el('span', 'tag ' + (c === 1 ? 'shut' : c === null ? 'unk' : 'open'), c === 1 ? '쉬는 날' : c === null ? '확인 못 함' : p.o ? '휴관일 없음' : '여는 날'));
       li.appendChild(pn);
       var pt = placeTold(p), pm = el('p', 'pm'), pd = el('p', 'pd'), a;
-      if (p.g) { a = link(p.g, pt[0]); a.title = 'GenRank.com에서 보기'; pm.appendChild(a); } else pm.append(pt[0]);
+      if (p.g) { a = link(p.g, pt[0]); a.title = 'GenRank.com에서 ' + p.n + ' 보기'; pm.appendChild(a); } else pm.append(pt[0]);
       pm.append(pt[1]);
       li.appendChild(pm);
       if (p.src) { a = link(p.src, p.t); a.title = '출처: ' + p.by; pd.appendChild(a); if (p.p && c === 1) pd.append(' · ' + p.p); li.appendChild(pd); }
@@ -220,7 +220,7 @@
       ol.appendChild(li);
     });
     res.appendChild(ol);
-    res.appendChild(el('p', 'note', '추천 수를 누르면 GenRank.com 원문, 휴관일을 누르면 공식 안내로 갑니다. 집중률은 같은 곳의 날짜끼리만 견주고, 높을수록 몰립니다.' + (unk ? ' 휴관일을 확인하지 못한 ' + unk + '곳은 가기 전에 직접 확인하세요.' : '')));
+    res.appendChild(el('p', 'note', 'GenRank.com은 AI 답 기록, 휴관일은 공식 안내로 갑니다. 집중률은 같은 곳의 날짜끼리만 견주고, 높을수록 몰립니다.' + (unk ? ' 휴관일을 확인하지 못한 ' + unk + '곳은 가기 전에 직접 확인하세요.' : '')));
     acts.hidden = false; $('kept').hidden = true; $('share').textContent = '일정 보내기'; $('ask').textContent = 'AI에게 되묻기'; $('card').textContent = '그림으로 보내기'; cur = { ps: ps, i: i, j: to };
   }
 
@@ -355,21 +355,12 @@
     var ok = store({ d: D.days[cur.i], t: new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10), p: cur.ps.map(function (p) { return { n: p.n, c: p.c[cur.i], r: p.r ? p.r[cur.i] : null }; }) });
     $('kept').textContent = ok ? '이 브라우저에 저장했습니다. 다시 열면 휴관일과 집중률이 바뀌었는지 맨 위에 보여 줍니다.' : '이 브라우저에는 저장할 수 없습니다.'; $('kept').hidden = false;
   });
-  // 자료 받기: 3초가 넘으면 늦다고 알리고, 15초면 그만두고 다시 불러오기 단추를 준다. 미리 만들어 둔 예시는 그대로 보인다.
-  function tell(t, retry) {
-    net.textContent = t; net.hidden = !t;
-    if (retry) { var b = el('button', 'btn', '다시 불러오기'); b.type = 'button'; b.id = 'retry'; b.addEventListener('click', load); net.append(' '); net.appendChild(b); }
-  }
-  function load() {
-    var ac = root.AbortController ? new AbortController() : null; failed = false; tell('');
-    var slow = setTimeout(function () { tell('휴관일과 예보를 받는 중입니다. 연결이 느려 조금 걸립니다.'); }, 3000), stop = setTimeout(function () { if (ac) ac.abort(); }, 15000);
-    fetch(root.PLAN_URL, ac ? { signal: ac.signal } : {}).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (d) {
-      clearTimeout(slow); clearTimeout(stop); tell(''); D = d; drawSaved(); if (root.location.hash) fromHash();
-      if (!cur) run(false, !waiting && txt.value === txt.defaultValue && day.value === day.defaultValue);
-    }).catch(function () {
-      clearTimeout(slow); clearTimeout(stop); if (D) return;
-      failed = true; tell('휴관일과 예보를 받지 못했습니다. 예시는 미리 만들어 둔 것이라 그대로 볼 수 있습니다.', true); if (waiting) run(false);
-    });
-  }
-  load();
+  // 자료 받기, 느림·실패 안내, 다시 불러오기는 static/load.js
+  function tell(t) { root.bumbimTell(net, t); }
+  root.bumbimLoad(root.PLAN_URL, net, function (state) {
+    failed = state === 'failed'; if (failed && waiting) run(false);
+  }, function (d) {
+    D = d; drawSaved(); if (root.location.hash) fromHash();
+    if (!cur) run(false, !waiting && txt.value === txt.defaultValue && day.value === day.defaultValue);
+  });
 })(typeof window !== 'undefined' ? window : this);
