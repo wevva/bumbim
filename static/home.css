@@ -1,11 +1,52 @@
 /* ── 첫 화면. 390px 휴대폰을 먼저 정하고 900px부터 두 칸으로 넓힌다 ──
-   순서: 도장 찍힌 답 → 붙여넣기 → 30일 달력 → 장소 목록 → 이어서 할 일
-   엄지로 누르는 칸은 40px 이상, 달력은 7칸에 44px. 붉은색은 쉬는 날에만 쓴다. 잰 값: docs/phone.md ── */
-/* 첫 장면: AI 답 위에 쉬는 날 도장 */
+   순서: 질문과 날짜 고르기 → AI 답 표 → 붙여넣기 → 도장 찍힌 답 → 30일 달력 → 장소 목록 → 이어서 할 일
+   엄지로 누르는 칸은 40px 이상, 달력은 7칸에 40px. 붉은색은 쉬는 날에만 쓴다. 잰 값: docs/phone.md ── */
+.top { padding: 12px 20px 11px; } .top .brand { margin-bottom: 4px; } .top h1 { margin-bottom: 4px; }
+.mv h2.move { font-size: 16.5px; line-height: 1.35; } .fact p { line-height: 1.5; }
+.foot { line-height: 1.5; margin-top: 14px; }
+.home { padding-bottom: 0; } .links { margin-top: 12px; }
+/* 맨 위: 질문과 날짜를 고르면 AI 6곳 × 4주 답이 한 칸씩 */
+.odds { padding: 14px 0 0; }
+.pick { display: grid; grid-template-columns: minmax(0, 1fr) 142px; gap: 6px 8px; align-items: center; }
+.pick label { font-weight: 700; } .pick select { grid-column: 1 / -1; }
+.go2 { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; } .go2 .main { flex: 0 1 180px; }
+.pick select, .pick input { font: inherit; height: 44px; min-width: 0; width: 100%; border: 1.5px solid var(--ink); border-radius: 0; background: #fffdf7; color: var(--ink); padding: 0 8px; }
+.odds h2 { margin: 14px 0 8px; padding: 0; border: 0; font-size: clamp(24px, 6.4vw, 34px); line-height: 1.25; letter-spacing: -.02em; }
+.odds h2 b { color: var(--l3); white-space: nowrap; }
+.slips { display: grid; grid-template-columns: 38px repeat(6, minmax(0, 1fr)); gap: 3px; align-items: center; }
+.slips .wd, .slips .wk { font-size: 12px; color: var(--soft); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.slips .wd, .slips .no { text-align: center; }
+.slips .no { color: var(--soft); }
+/* 문 하나 = AI 답 하나. 여는 날은 문짝이 젖혀져 안이 보이고, 쉬는 곳이 있으면 붉은 문이 닫힌다 */
+.slips .s { position: relative; font: inherit; height: 42px; padding: 0; border: 2px solid var(--ink); border-bottom-width: 3px; border-radius: 0; background: #fffdf7; color: var(--ink); cursor: pointer; perspective: 110px; }
+.slips .s::before { content: ""; position: absolute; inset: 0; background: #cfc8ba; border-right: 2px solid var(--ink); transform-origin: left; transform: rotateY(62deg); }
+.slips .s b { position: absolute; inset: 0 0 0 40%; display: grid; place-items: center; font-size: 12px; font-weight: 700; letter-spacing: -.04em; }
+.slips .s.shut { border-color: var(--l3); background: #f9e4dc; color: #a82620; }
+.slips .s.shut::before { background: #f9e4dc; border-right: 0; transform: none; }
+.slips .s.shut::after { content: ""; position: absolute; right: 3px; top: calc(50% - 2px); width: 5px; height: 5px; border-radius: 50%; background: var(--l3); }
+.slips .s.shut b { inset: 0 7px 0 0; font-size: 13px; }
+.slips .s:hover { outline: 2px solid var(--ink); outline-offset: 1px; }
+.slips .s:focus-visible { outline: 3px solid var(--l2); outline-offset: 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .slips.intro .s.shut::before, .slips .s.shut.turn::before { animation: shut .38s cubic-bezier(.3, 0, .2, 1) backwards; }
+  .slips .s.turn:not(.shut)::before { animation: open .45s cubic-bezier(.2, .7, .2, 1); }
+  .slips.intro .s.shut::before { animation-delay: .35s; }
+}
+@keyframes shut { from { transform: rotateY(62deg); } }
+@keyframes open { from { transform: none; background: #f9e4dc; } }
+/* 고른 날이 든 주. 날을 누르면 문이 여닫힌다 */
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin: 0 0 6px; }
+.week .d { font: inherit; min-height: 42px; padding: 0; border: 0; border-radius: 0; background: #fffdf7; color: var(--ink); line-height: 1.2; cursor: pointer; }
+.week .d b, .week .d i { display: block; font-style: normal; font-size: 13px; font-variant-numeric: tabular-nums; }
+.week .d b { font-size: 14px; } .week .shut { background: #f9e4dc; } .week .shut i { color: #a82620; font-weight: 700; }
+.week .d.sel, .week .d.sel i { background: var(--ink); color: #fffdf7; }
+.week .d:disabled { opacity: .45; cursor: default; } .week .d:focus-visible { outline: 3px solid var(--l2); outline-offset: 1px; }
+.odds .note { margin: 4px 0 0; }
+/* 붙여 넣은 답 위에 쉬는 날 도장 */
 .scene { padding: 14px 0 0; scroll-margin-top: 8px; }
 .scene .note { margin: 6px 0 0; }
 .scene .who { margin: 0 0 4px; font-size: 14px; color: var(--soft); }
-.scene h2 { margin: 0 0 12px; font-size: clamp(24px, 6.4vw, 34px); line-height: 1.25; letter-spacing: -.02em; }
+.scene h2 { margin: 0 0 8px; font-size: clamp(17px, 4.7vw, 24px); line-height: 1.25; letter-spacing: -.02em; }
 .scene h2 b { color: var(--l3); white-space: nowrap; }
 .paper { background: #fffdf7; border: 1.5px solid var(--ink); padding: 4px 16px; }
 .paper p { display: flow-root; margin: 0; padding: 9px 0; font-size: 16px; line-height: 1.5; border-bottom: 1px solid var(--line); }
@@ -16,8 +57,8 @@
 .hit { font-weight: 800; font-size: 1.12em; }
 .hit.shut { color: var(--l3); }
 .stamp {
-  float: right; clear: right; margin: 5px 4px 5px 14px; padding: 3px 9px 4px; border: 3px solid var(--l3); outline: 1px solid var(--l3); outline-offset: 2px;
-  color: var(--l3); font-size: 21px; font-weight: 800; line-height: 1.1; text-align: center; transform: rotate(-6deg); white-space: nowrap;
+  float: right; clear: right; margin: 1px 4px 1px 14px; padding: 2px 8px 3px; border: 3px solid var(--l3); outline: 1px solid var(--l3); outline-offset: 2px;
+  color: var(--l3); font-size: 19px; font-weight: 800; line-height: 1.1; text-align: center; transform: rotate(-6deg); white-space: nowrap;
 }
 .stamp small { display: block; font-size: 12px; font-weight: 700; }
 .paper p:nth-child(even) .stamp { transform: rotate(4deg); }
@@ -29,7 +70,7 @@
 /* 30일 달력: 쉬는 곳이 있는 날만 붉은 글자, 고른 날은 먹색으로 채움, 권하는 날은 초록 테두리 */
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin: 4px 0 14px; }
 .cal .wd { font-size: 13px; color: var(--soft); text-align: center; }
-.cal .d { font: inherit; color: var(--ink); background: #fffdf7; border: 0; border-radius: 0; padding: 4px 0 3px; min-height: 44px; cursor: pointer; text-align: center; line-height: 1.2; display: grid; align-content: center; }
+.cal .d { font: inherit; color: var(--ink); background: #fffdf7; border: 0; border-radius: 0; padding: 2px 0; min-height: 40px; cursor: pointer; text-align: center; line-height: 1.2; display: grid; align-content: center; }
 .cal .d b { display: block; font-size: 16px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .cal .d i:empty { display: none; }
 .cal .d i { display: block; font-style: normal; font-size: 12px; font-weight: 700; min-height: 14px; }
@@ -44,8 +85,7 @@
 @media (min-width: 900px) {
   .home { display: grid; grid-template-columns: 400px minmax(0, 1fr); column-gap: 56px; align-items: start; }
   .saved { grid-column: 1 / -1; }
-  #plan { grid-column: 1; grid-row: 2 / span 2; border-bottom: 0; }
-  .scene, .fixed, .res, .acts, .again { grid-column: 2; }
-  .saved { grid-row: 1; } .fixed { grid-row: 2; } .scene { grid-row: 3; } .res { grid-row: 4; } .acts { grid-row: 5; } .again { grid-row: 6; } .fact { grid-column: 1; grid-row: 4 / span 3; margin-top: 20px; } .links { grid-column: 1 / -1; grid-row: 7; }
-  .links { column-gap: 56px; }
+  .ask, .fact { grid-column: 1; } .scene, .fixed, .res, .acts, .again { grid-column: 2; } .saved, .links { grid-column: 1 / -1; }
+  .saved { grid-row: 1; } .ask { grid-row: 2 / span 3; } #plan { border-bottom: 0; } .fact { grid-row: 5 / span 2; }
+  .fixed { grid-row: 2; } .scene { grid-row: 3; } .res { grid-row: 4; } .acts { grid-row: 5; } .again { grid-row: 6; } .links { grid-row: 7; column-gap: 56px; }
 }

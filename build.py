@@ -1,6 +1,7 @@
 """data/snapshot.json + data/places.json → dist/ 정적 사이트(첫 HTML에 내용이 다 들어 있음).
 페이지: / (지도·목록), /p/<장소코드>/ (장소별), /sitemap.xml, /robots.txt, 공유 그림(og/*.png)
 """
+import collections
 import datetime as dt
 import html
 import glob
@@ -528,6 +529,13 @@ def build():
         pr = d['plan']
         cblock = course_html(pr, by_cd, d['text'], d['slug']) if len(cds_q) >= 3 else ''
         heat = heat_table(cds_q[:10], by_cd, f'붐빔 시간표: AI 답 상위 {min(10, len(cds_q))}곳의 앞으로 12시간')
+        sq = next((q for q in pdata['qs'] if q['s'] == d['slug']), None)   # 첫 화면 표와 같은 셈
+        mon_i = next(n for n, x in enumerate(pdata['days']) if n and dt.date.fromisoformat(x).weekday() == 0)
+        hit = home.slip_hits(pdata, sq, mon_i) if sq else 0
+        mon_line = f'{home.day_ko(dt.date.fromisoformat(pdata["days"][mon_i]))}에 가면 최근 4주 AI 답 {len(sq["a"])}건 중 {hit}건에 쉬는 곳이 있습니다.' if hit else ''
+        off = collections.Counter(pdata['places'][x]['n'] for a in sq['a'] for x in a[2] if pdata['places'][x]['c'][mon_i] == 1) if hit else {}
+        off_line = '그날 쉬는 곳: ' + ', '.join(f'{n} {k}건' for n, k in off.most_common(4)) + '.' if hit else ''
+        mon_html = f'<p class="advice"><b>{mon_line}</b> {off_line} <a href="{SITE}/#q={d["slug"]}">다른 날과 견주기</a></p>' if hit else ''
         body = f"""<header class="top">
 <p class="brand"><a href="{SITE}/">붐빔예보</a></p>
 <h1>“{e(d['text'])}”</h1>
@@ -535,9 +543,10 @@ def build():
 </header>
 <main>
 {stale}
+{mon_html}
 <p class="advice">{go}</p>
 {heat}
-<h2>AI가 답한 곳 {len(d['list'])}곳</h2>
+<h2>혼잡도를 재는 곳 가운데 AI가 답한 {len(d['list'])}곳</h2>
 <ol class="list">{''.join(lis_q) or '<li class="row">이 질문에 AI가 답한 서울 장소가 이번 주에는 없습니다.</li>'}</ol>
 {('<details class="more"><summary>덜 붐비는 순서로 세 곳 돌기(참고)</summary>' + cblock + '</details>') if cblock else ''}
 <p class="note">AI 수 = 이 질문에 그 장소를 답한 AI 서비스 수(최근 4주, 측정 주 {e(snap['week_start'])}). 질문과 AI별 답변 원문: {gr_link(q_url(d['slug']), 'GenRank.com 질문 페이지')}. 혼잡도 {e(ci.get('data_time') or '')} 기준.</p>
@@ -546,7 +555,7 @@ def build():
 {footer(snap)}
 {jsonld({'@context': 'https://schema.org', '@type': 'ItemList', 'name': 'AI에게 “' + d['text'] + '”라고 물었을 때 답한 서울 장소', 'itemListElement': [{'@type': 'ListItem', 'position': i, 'item': {'@type': 'TouristAttraction', 'name': by_cd[x['cd']]['p']['short'], 'url': SITE + '/p/' + x['cd'] + '/', 'geo': {'@type': 'GeoCoordinates', 'latitude': by_cd[x['cd']]['p']['lat'], 'longitude': by_cd[x['cd']]['p']['lng']}}} for i, x in enumerate(d['list'], 1)]})}
 <script src="{SITE}/app.js" defer></script>"""
-        desc = f'AI에게 “{d["text"]}”라고 물으면 나오는 서울 {len(d["list"])}곳, {NOW} {busy_n}곳이 약간 붐빔 이상. 혼잡도와 덜 붐비는 시각.'
+        desc = f'AI에게 “{d["text"]}”라고 물으면 나오는 서울 {len(d["list"])}곳, {NOW} {busy_n}곳이 약간 붐빔 이상. 혼잡도와 덜 붐비는 시각.' if not hit else f'AI에게 “{d["text"]}”라고 물었다면? {mon_line} {off_line}'
         open(os.path.join(DIST, 'q', d['slug'], 'index.html'), 'w', encoding='utf-8').write(
             page(f'“{d["text"]}” AI가 답한 서울 {len(d["list"])}곳 | 붐빔예보', desc, f'/q/{d["slug"]}/', body,
                  og=f'og/q-{d["slug"]}.png'))

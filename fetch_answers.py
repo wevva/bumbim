@@ -16,18 +16,25 @@ def questions():
     return snap['week_start'], {x['slug']: x['text'] for v in snap['genrank'].values() for en in v['entities'] for x in en['questions']}
 
 
+def one_week(wk, qs):
+    """그 주의 답을 질문마다 받고 못 받은 질문 수를 돌려준다."""
+    miss = 0
+    for s in sorted(qs):
+        try:
+            fetch.gr_get(f'/questions/{s}/results', os.path.join(OUT, wk), week=wk)
+        except Exception as ex:
+            miss += 1
+            if miss > 15:   # 장애일 때 질문마다 오래 기다리지 않는다
+                break
+            print(wk, s, type(ex).__name__, ex, file=sys.stderr)
+    print(wk, '질문', len(qs), '실패', miss, flush=True)
+    return miss
+
+
 def main(weeks=4):
     last, qs = questions()
     for i in range(weeks):
-        wk = (dt.date.fromisoformat(last) - dt.timedelta(days=7 * i)).isoformat()
-        miss = 0
-        for s in sorted(qs):
-            try:
-                fetch.gr_get(f'/questions/{s}/results', os.path.join(OUT, wk), week=wk)
-            except Exception as ex:
-                miss += 1
-                print(wk, s, type(ex).__name__, ex, file=sys.stderr)
-        print(wk, '질문', len(qs), '실패', miss, flush=True)
+        one_week((dt.date.fromisoformat(last) - dt.timedelta(days=7 * i)).isoformat(), qs)
 
 
 if __name__ == '__main__':

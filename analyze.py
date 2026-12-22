@@ -42,6 +42,25 @@ def answers():
                        'ents': {en.get('name') if isinstance(en, dict) else en for en in r.get('entities', [])}}
 
 
+_nz = lambda s: s.lower().replace(' ', '')
+_JUDGED = set(ENT.values())
+_ALIAS = {_nz(a): x['name'] for x in visit.entries() for a in (*x['alias'], x['ent'] or x['name']) if x['name'] not in _JUDGED}
+
+
+def places_in(a):
+    """GenRank.com 이 그 답에서 뽑은 엔터티 가운데 우리가 아는 서울 장소."""
+    return sorted({ENT.get(x) or _ALIAS.get(_nz(x)) for x in a['ents']} - {None})
+
+
+def monday(r):
+    """서울 장소가 나온 답 가운데 매주 월요일에 쉬는 곳을 추천한 답, 그 답에서 쉬는 요일을 한 곳이라도 맞게 말한 답."""
+    off = {x['name'] for x in visit.entries() if visit.RULES[x['rule']].get('wd') == 0}
+    right = {key(x)[:3] for x in r if LABEL.get(key(x)) == 'right'}
+    seoul = [(k, set(p)) for k, p in (((a['week'], a['ai'], a['slug']), places_in(a)) for a in answers()) if p]
+    shut = [k for k, p in seoul if p & off]
+    return {'n': len(seoul), 'shut': len(shut), 'told': sum(k in right for k in shut)}
+
+
 def near(text, name):
     """장소 이름 앞 80자부터 뒤 500자 사이의 휴관 관련 말."""
     al = next(x['alias'] for x in visit.entries() if x['name'] == name)
@@ -61,15 +80,13 @@ def rows():
 
 def by_place(r):
     """장소마다: GenRank.com 이 답에서 뽑은 엔터티로 센 추천 수. 요일을 정해 쉬는 곳은 위 rows() 와 같은 이름만 쓴다(합계가 맞도록)."""
-    nz = lambda s: s.lower().replace(' ', '')
-    judged = set(ENT.values())
-    al = {nz(a): x['name'] for x in visit.entries() for a in (*x['alias'], x['ent'] or x['name']) if x['name'] not in judged}
+    judged = _JUDGED
     hit, slug, weeks = collections.defaultdict(list), collections.defaultdict(collections.Counter), set()
     for a in answers():
         weeks.add(a['week'])
         got = {}
         for x in a['ents']:
-            name = ENT.get(x) or al.get(nz(x))
+            name = ENT.get(x) or _ALIAS.get(_nz(x))
             if name:
                 got[name] = 1
                 slug[name][a['slugs'][x]] += 1
@@ -104,7 +121,7 @@ def summary(r, n):
     said = {'남산골한옥마을': '화요일에 쉰다고 함', '경복궁': '궁궐은 월요일에 쉬는 경우가 많다고 함'}
     weeks = sorted({x['week'] for x in r})
     return {
-        'n_answers': n, 'again': next_week(r), 'n_rec': t, 'right': right, 'wrong_n': len(wrong), 'vague': c['vague'], 'check': c['check'], 'none': c['none'], 'weeks': weeks,
+        'n_answers': n, 'again': next_week(r), 'monday': monday(r), 'n_rec': t, 'right': right, 'wrong_n': len(wrong), 'vague': c['vague'], 'check': c['check'], 'none': c['none'], 'weeks': weeks,
         'line': f'{int(weeks[0][5:7])}월 {int(weeks[0][8:])}일부터 {len(weeks)}주 동안 나온 답 {n:,}건에서 요일을 정해 쉬는 서울 장소를 {t}번 추천했고, 쉬는 요일을 맞게 말한 것은 {right}번입니다.',
         'method': f'GenRank.com이 AI 6곳에 물은 서울 나들이 질문의 답 원문 {n:,}건({weeks[0]}부터 {weeks[-1]}까지 측정 주 {len(weeks)}번)을 받았습니다. 정해진 요일에 쉬는 서울 장소를 추천한 경우는 {t}번입니다. '
                   '쉬는 날을 말한 것 같은 문장은 앞뒤를 읽고 공식 안내와 맞췄습니다. 판정은 Claude Code가 했고 목록은 저장소 data/answer_labels.json에 있습니다.',

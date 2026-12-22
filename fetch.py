@@ -317,6 +317,12 @@ def _main():
     snap = {'week_start': week, 'built_at': now, 'crowd_info': crowd_info, 'genrank_info': genrank_info, 'genrank': gr, 'crowd': crowd,
             'knto': knto, 'knto_info': knto_info}
     json.dump(snap, open(snap_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    try:   # 새 측정 주면 첫 화면 표에 그 주 답을 한 줄 더한다. 못 받으면 지난 표를 그대로 쓰고 다음 시각에 다시 받는다
+        import slips
+        if slips.refresh(week):
+            print('첫 화면 표에 새 주를 더함:', week)
+    except Exception as e:
+        print('첫 화면 표 갱신 실패, 지난 표 사용:', type(e).__name__, e, file=sys.stderr)
     print(f'GenRank 주 {week}, 관광공사 집중률 {len(knto)}곳, 혼잡도 {len(crowd)}곳, 서울시 응답 {"정상" if crowd_info["ok"] else "없음(지난 값 사용)"}')
 
 

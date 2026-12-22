@@ -110,6 +110,8 @@
     if (j.length) return ['AI는 요일을 정해 쉬는 ' + j.length + '곳을 ' + weeks + '주 동안 ' + sum(j, 1) + '번 추천하면서 쉬는 요일은 ', sum(j, 2) + '번', ' 맞게 말했습니다.'];
     return ['AI는 이 가운데 ' + m.length + '곳을 ' + weeks + '주 동안 ', sum(m, 1) + '번', ' 추천했습니다.'];
   }
+  // 질문 하나의 답 가운데 그날 쉬는 곳이 나온 답의 수 (home.py slip_hits)
+  function slipHits(D, q, i) { return q.a.filter(function (a) { return a[2].some(function (x) { return D.places[x].c[i] === 1; }); }).length; }
   function placeTold(p) { return p.m ? ['GenRank.com: AI ' + p.m[0] + '곳이 ' + p.m[1] + '번 추천', p.m[2] === null ? '' : ', 요일 ' + p.m[2] + '번 맞힘'] : ['최근 AI 답에는 나오지 않음', '']; }
   // AI에게 다시 보낼 말. 쉬는 곳과 옮길 날, 근거 주소만 적는다.
   function askText(ps, days, i, j) {
@@ -171,12 +173,12 @@
       'DTSTART;VALUE=DATE:' + iso.replace(/-/g, ''), 'DTEND;VALUE=DATE:' + n, 'SUMMARY:' + icsText(title), 'DESCRIPTION:' + icsText(desc), 'URL:' + url,
       'BEGIN:VALARM', 'TRIGGER:-PT4H', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsText('내일 나들이, 휴관 공지를 한 번 더 확인하세요'), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n') + '\r\n';
   }
-  var api = { find: find, spans: spans, windows: windows, changes: changes, score: score, better: better, bestDay: bestDay, lower: lower, dayKo: dayKo, ics: ics, told: told, placeTold: placeTold, askText: askText, saidDays: saidDays, findDay: findDay, compare: compare, verdict: verdict };
+  var api = { slipHits: slipHits, find: find, spans: spans, windows: windows, changes: changes, score: score, better: better, bestDay: bestDay, lower: lower, dayKo: dayKo, ics: ics, told: told, placeTold: placeTold, askText: askText, saidDays: saidDays, findDay: findDay, compare: compare, verdict: verdict };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   var doc = root.document, $ = function (id) { return doc.getElementById(id); };
   var form = $('plan'); if (!form) return;
-  var txt = $('txt'), day = $('day'), weekend = $('weekend'), res = $('res'), acts = $('acts'), exnote = $('exnote'), scene = $('scene'), ans = $('ans'), who = $('who'), saved = $('saved'), net = $('net'), toldBox = $('told'), fixed = $('fixed'), asked = $('asked');
+  var txt = $('txt'), day = $('day'), weekend = $('weekend'), res = $('res'), acts = $('acts'), exnote = $('exnote'), scene = $('scene'), ans = $('ans'), who = $('who'), saved = $('saved'), net = $('net'), toldBox = $('told'), fixed = $('fixed'), asked = $('asked'), qsel = $('qsel'), slips = $('slips');
   var ASK = 'bumbim.ask', round = null;   // round: 견주는 중인 되묻기 전 일정
   var examples = JSON.parse($('examples').textContent), D = null, cur = null, waiting = false, failed = false;
 
@@ -211,10 +213,60 @@
     if (w) { toldBox.append(w[0]); toldBox.appendChild(el('b', '', w[1])); toldBox.append(w[2]); }
     ans.textContent = ''; ans.appendChild(h); ans.appendChild(paper); scene.hidden = false;
   }
-  // 직접 해 본 뒤에는 장면을 입력칸 아래, 결과 바로 위에 둔다. 보고 있던 자리는 그대로 둔다.
-  function dock() {
-    if (scene.nextElementSibling === res) return;
-    var t = form.getBoundingClientRect().top; res.parentNode.insertBefore(scene, res); root.scrollBy(0, form.getBoundingClientRect().top - t);
+  // 맨 위 표: 고른 질문의 4주치 답을 AI마다 한 칸씩. (home.py slips_html 과 같은 구조)
+  var AI = ['ChatGPT', 'Claude', 'Gemini', '구글 AI 개요', '네이버 AI 브리핑', '네이버 AI탭'], SHORT = ['ChatGPT', 'Claude', 'Gemini', '구글', '네이버', 'AI탭'], QKEY = 'bumbim.q';
+  var doors = { q: '', at: {} };
+  function curQ() { return D.qs.filter(function (q) { return q.s === qsel.value; })[0]; }
+  function drawSlips() {
+    var q = D && curQ(), i = D ? D.days.indexOf(day.value) : -1; if (!q || i < 0) return;
+    var n = q.a.length, hit = slipHits(D, q, i), h = el('h2'), box = el('div', 'slips'), at = {}, week = el('div', 'week'), mon = i - (wday(D.days[i]) + 6) % 7, now = {};
+    h.id = 'odds-h';
+    if (hit) { h.append(dayKo(D.days[i]) + '에 가면 AI 답 ' + n + '건 중 '); h.appendChild(el('b', '', hit + '건')); h.append('에 쉬는 곳이 있습니다'); }
+    else h.textContent = dayKo(D.days[i]) + ', AI 답 ' + n + '건에 쉬는 날로 확인된 곳은 없습니다';
+    week.setAttribute('role', 'group'); week.setAttribute('aria-label', '이 주의 날마다 쉬는 곳이 나온 답 수');
+    for (var k = mon; k < mon + 7; k++) {   // 고른 날이 든 주(월~일)
+      if (k < 0 || k >= D.days.length) { week.appendChild(el('span')); continue; }
+      var m = slipHits(D, q, k), wb = el('button', 'd' + (m ? ' shut' : '') + (k === i ? ' sel' : '')); wb.type = 'button'; wb.dataset.d = k; wb.disabled = k < todayIdx();
+      wb.setAttribute('aria-pressed', String(k === i)); wb.setAttribute('aria-label', dayKo(D.days[k]) + ', 답 ' + n + '건 중 ' + m + '건에 쉬는 곳');
+      wb.appendChild(el('b', '', WD[wday(D.days[k])] + ' ' + parts(D.days[k])[2])); wb.appendChild(el('i', '', m + '건')); week.appendChild(wb);
+    }
+    box.setAttribute('role', 'group'); box.setAttribute('aria-label', '측정 주와 AI마다 그날 쉬는 곳 수');
+    box.appendChild(el('span')); SHORT.forEach(function (x) { box.appendChild(el('span', 'wd', x)); });
+    q.a.forEach(function (a) { at[a[0] + '-' + a[1]] = a[2]; });
+    D.wk.forEach(function (wk, w) {
+      var p = parts(wk); box.appendChild(el('span', 'wk', p[1] + '/' + p[2]));
+      AI.forEach(function (ai, a) {
+        var v = at[w + '-' + a], b;
+        if (!v) { b = el('span', 'no', '–'); b.title = '서울 장소가 나오지 않음'; box.appendChild(b); return; }
+        var s = v.filter(function (x) { return D.places[x].c[i] === 1; }).length;
+        now[w + '-' + a] = !!s;   // 지난 화면과 달라진 문만 움직인다
+        b = el('button', 's' + (s ? ' shut' : '') + (doors.q === q.s && doors.at[w + '-' + a] !== !!s ? ' turn' : '')); b.appendChild(el('b', '', s + '곳' + (s ? ' 쉼' : ''))); b.type = 'button'; b.dataset.slip = w + '-' + a;
+        b.setAttribute('aria-label', ai + ', ' + wk + ' 주, 장소 ' + v.length + '곳 중 ' + s + '곳 쉼'); box.appendChild(b);
+      });
+    });
+    slips.textContent = ''; slips.appendChild(h); slips.appendChild(week); slips.appendChild(box); doors = { q: q.s, at: now };
+    var note = el('p', 'note', '문 하나가 AI 답 하나, 누르면 그 답을 봅니다. ');
+    note.appendChild(link('https://www.genrank.com/ko-kr/q/' + encodeURIComponent(q.s), 'GenRank.com 원문')); slips.appendChild(note);
+  }
+  slips.addEventListener('click', function (ev) {
+    var t = ev.target.closest('[data-d]');
+    if (t && D) { var d = t.dataset.d; day.value = D.days[d]; run(false); var f = slips.querySelector('[data-d="' + d + '"]'); if (f) f.focus({ preventScroll: true }); return; }
+    var b = ev.target.closest('[data-slip]'); if (!b || !D) return;
+    var k = b.dataset.slip.split('-').map(Number), q = curQ(), a = q.a.filter(function (x) { return x[0] === k[0] && x[1] === k[1]; })[0];
+    var ex = examples.filter(function (x) { return x.slug === q.s && x.week === D.wk[k[0]] && x.ai === AI[k[1]]; })[0];   // 발췌해 둔 답은 문장까지, 나머지는 장소 이름만
+    round = null; txt.value = ex ? ex.text : a[2].map(function (x) { return D.places[x].n; }).join('\n'); who.textContent = AI[k[1]] + (ex ? '의 답' : '의 답에 나온 장소');
+    exnote.hidden = false; exnote.textContent = (ex ? '발췌, ' : '') + '측정 주 ' + D.wk[k[0]] + ', '; exnote.appendChild(link('https://www.genrank.com/ko-kr/q/' + encodeURIComponent(q.s), 'GenRank.com 원문'));
+    run(true);
+  });
+  qsel.addEventListener('change', function () { drawSlips(); store({ s: qsel.value, w: D ? D.wk[D.wk.length - 1] : '' }, QKEY); });
+  // 지난번에 고른 질문을 그대로 두고, 그사이 새 측정이 들어왔으면 새 줄의 결과를 알린다.
+  function drawBack() {
+    var v = store(undefined, QKEY), i = D.days.indexOf(day.value), last = D.wk.length - 1; if (!v || !D.qs.some(function (q) { return q.s === v.s; })) return;
+    qsel.value = v.s; if (!v.w || v.w >= D.wk[last]) return;
+    var q = curQ(), row = { a: q.a.filter(function (a) { return a[0] === last; }) };
+    saved.appendChild(el('h2', '', '지난번 고른 질문에 새 답이 들어왔습니다'));
+    saved.appendChild(el('p', '', '“' + q.t + '” ' + D.wk[last] + ' 주 답 ' + row.a.length + '건 중 ' + slipHits(D, row, i) + '건에 ' + dayKo(D.days[i]) + ' 쉬는 곳이 있습니다.')); saved.hidden = false;
+    store({ s: v.s, w: D.wk[last] }, QKEY);
   }
 
   // 30일 달력: 날마다 쉬는 곳 수. 누르면 그날로 다시 그린다. (home.py cal_html 과 같은 구조)
@@ -250,7 +302,7 @@
     var row = j !== i ? el('div', 'mv') : res; row.appendChild(mv); if (j !== i) res.appendChild(row);
     if (j !== i) {
       var b = el('button', 'btn', '이날로 바꾸기'); b.type = 'button'; b.id = 'move';
-      b.addEventListener('click', function () { var sp = spans(txt.value, D.places); day.value = D.days[j]; dock(); drawScene(txt.value, sp, j); draw(ps, j, j); drawFixed(sp, j); show(); }); row.appendChild(b);
+      b.addEventListener('click', function () { var sp = spans(txt.value, D.places); day.value = D.days[j]; drawSlips(); drawScene(txt.value, sp, j); draw(ps, j, j); drawFixed(sp, j); show(); }); row.appendChild(b);
     }
     res.appendChild(cal(ps, i, j));
     var ol = el('ol', 'plan');
@@ -258,19 +310,19 @@
       var c = p.c[i], li = el('li'), pn = el('p', 'pn'), nb = el('b');
       if (p.u) nb.appendChild(link(p.u, p.n)); else nb.textContent = p.n;
       pn.appendChild(nb);
+      var pcr = p.r && p.r[i] !== null ? ' 집중률 ' + p.r[i] + (j !== i && p.r[j] !== null ? ' → ' + p.r[j] : '') : ' 날짜별 예보 없음';
       pn.appendChild(el('span', 'tag ' + (c === 1 ? 'shut' : c === null ? 'unk' : 'open'), c === 1 ? '쉬는 날' : c === null ? '확인 못 함' : p.o ? '휴관일 없음' : '여는 날'));
-      li.appendChild(pn);
+      pn.appendChild(el('span', 'pc', pcr)); li.appendChild(pn);
       var pt = placeTold(p), pm = el('p', 'pm'), pd = el('p', 'pd'), a;
       if (p.g) { a = link(p.g, pt[0]); a.title = 'GenRank.com에서 ' + p.n + ' 보기'; pm.appendChild(a); } else pm.append(pt[0]);
       pm.append(pt[1]);
       li.appendChild(pm);
-      if (p.src) { a = link(p.src, p.t); a.title = '출처: ' + p.by; pd.appendChild(a); if (p.p && c === 1) pd.append(' · ' + p.p); pd.append(' · '); }
-      pd.appendChild(el('span', 'pc', p.r && p.r[i] !== null ? '집중률 ' + p.r[i] + (j !== i && p.r[j] !== null ? ' → ' + p.r[j] : '') : '날짜별 예보가 없는 곳')); li.appendChild(pd);
+      if (p.src) { a = link(p.src, p.t); a.title = '출처: ' + p.by; pd.appendChild(a); if (p.p && c === 1) pd.append(' · ' + p.p); li.appendChild(pd); }
       li.appendChild(link('https://map.naver.com/p/search/' + encodeURIComponent(p.n), '길찾기', 'btn go'));
       ol.appendChild(li);
     });
     res.appendChild(ol);
-    res.appendChild(el('p', 'note', '집중률' + (j !== i ? '(고른 날 → 권하는 날)' : '') + '은 높을수록 몰립니다.' + (unk ? ' 휴관일을 확인하지 못한 ' + unk + '곳은 가기 전에 직접 확인하세요.' : '')));
+    res.appendChild(el('p', 'note', 'GenRank.com은 AI 답 기록, 휴관일은 공식 안내로 갑니다. 집중률' + (j !== i ? '(고른 날 → 권하는 날)' : '') + '은 높을수록 몰립니다.' + (unk ? ' 휴관일을 확인하지 못한 ' + unk + '곳은 가기 전에 직접 확인하세요.' : '')));
     acts.hidden = false; $('kept').hidden = true; $('share').textContent = '일정 보내기'; $('ask').textContent = '1. 되물을 말 복사'; asked.hidden = true; $('card').textContent = '그림 보내기'; cur = { ps: ps, i: i, j: to };
   }
 
@@ -284,9 +336,9 @@
   function show() { (!fixed.hidden ? fixed : scene.hidden ? res : scene).scrollIntoView({ block: 'start', behavior: root.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
   function run(scroll, first) {
     if (!D) { waiting = true; say(failed ? '데이터를 불러오지 못했습니다' : '데이터를 불러오는 중입니다', failed ? '입력칸 아래의 다시 불러오기를 눌러 주세요. 붙여 넣은 글은 그대로 있습니다.' : '받는 대로 결과를 보여 줍니다.'); return; }
-    if (!first) dock();
+    if (!first) drawSlips();
     var sp = spans(txt.value, D.places), ps = sp.map(function (x) { return x.p; }), i = D.days.indexOf(day.value);
-    if (!txt.value.trim()) { say('붙여 넣은 글이 없습니다', 'AI에게 받은 답을 붙여 넣거나 위의 예시를 눌러 보세요.'); }
+    if (!txt.value.trim()) { say('붙여 넣은 글이 없습니다', 'AI에게 받은 답을 붙여 넣거나 맨 위 표에서 칸을 눌러 보세요.'); }
     else if (!ps.length) {
       say('아는 장소를 찾지 못했습니다', '서울 ' + D.places.length + '곳의 이름만 알아봅니다. 식당이나 다른 지역은 찾지 못합니다.');
       res.appendChild(link(root.HOME_URL + 'places/', '알아보는 장소 보기'));
@@ -371,13 +423,6 @@
   day.addEventListener('change', function () { run(false); });
   weekend.addEventListener('change', function () { run(false); });
   txt.addEventListener('input', function () { exnote.hidden = true; who.textContent = '붙여 넣은 글'; });
-  form.addEventListener('click', function (ev) {
-    var b = ev.target.closest('[data-ex]'); if (!b) return;
-    var x = examples[Number(b.dataset.ex)];
-    round = null; txt.value = x.text; who.textContent = x.ai + '의 답, “' + x.q + '”'; exnote.hidden = false; exnote.textContent = '발췌, 측정 주 ' + x.week + ', ';
-    exnote.appendChild(link('https://www.genrank.com/ko-kr/q/' + encodeURIComponent(x.slug), 'GenRank.com 원문'));
-    run(true);
-  });
 
   function summary() {
     var iso = D.days[cur.i], shut = cur.ps.filter(function (p) { return p.c[cur.i] === 1; }).map(function (p) { return p.n; });
@@ -436,6 +481,8 @@
   });
 
   function fromHash() {
+    var qm = /^#q=([\w-]+)$/.exec(root.location.hash);   // 질문 페이지에서 넘어온 주소
+    if (qm && D.qs.some(function (q) { return q.s === qm[1]; })) { qsel.value = qm[1]; return; }
     var m = /^#d=(\d{4}-\d\d-\d\d)&p=(.+)$/.exec(root.location.hash); if (!m) return;
     var names = m[2].split('.').map(function (x) { try { return decodeURIComponent(x); } catch (err) { return ''; } });
     var ok = D.places.filter(function (p) { return names.indexOf(p.n) >= 0; }); if (!ok.length) return;
@@ -477,7 +524,7 @@
   root.bumbimLoad(root.PLAN_URL, net, function (state) {
     failed = state === 'failed'; if (failed && waiting) run(false);
   }, function (d) {
-    D = d; drawSaved(); if (root.location.hash) fromHash();
+    D = d; Array.prototype.forEach.call(slips.querySelectorAll('[data-slip]'), function (b) { doors.at[b.dataset.slip] = b.classList.contains('shut'); }); doors.q = qsel.querySelector('[selected]').value; drawSaved(); drawBack(); if (root.location.hash) fromHash(); if (qsel.value !== qsel.querySelector('[selected]').value) drawSlips();
     if (!cur) run(false, !waiting && txt.value === txt.defaultValue && day.value === day.defaultValue);
   });
 })(typeof window !== 'undefined' ? window : this);

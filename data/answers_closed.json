@@ -4,6 +4,11 @@
   "n": 126,
   "right": 7
  },
+ "monday": {
+  "n": 600,
+  "shut": 173,
+  "told": 14
+ },
  "n_rec": 315,
  "right": 20,
  "wrong_n": 4,

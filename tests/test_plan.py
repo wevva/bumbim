@@ -8,12 +8,15 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
 
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, APP)
 import home  # noqa: E402
+import slips  # noqa: E402
 import visit  # noqa: E402
 
 D = dt.date
@@ -130,6 +133,25 @@ class ShortForecastTest(unittest.TestCase):
         self.assertLess(home.best_day(p, [c], 0, False), 28)
 
 
+class SlipsTest(unittest.TestCase):
+    """새 측정 주를 더하면 가장 오래된 주가 빠지고, 못 받으면 지난 표를 그대로 둔다."""
+    def test_merge_keeps_four_weeks(self):
+        old = slips.load(); wk = '2099-01-04'
+        row = {'week': wk, 'ai': 'Claude', 'slug': 'x', 'q': '물음', 'ents': {'경복궁', '모르는 곳'}, 'slugs': {}, 'text': ''}
+        d = slips.merge(old, [row], [wk])
+        self.assertEqual(d['weeks'], [*old['weeks'][1:], wk])
+        self.assertEqual(d['q']['x']['a'], [[wk, 'Claude', ['경복궁']]])
+        self.assertFalse([a for q in d['q'].values() for a in q['a'] if a[0] == old['weeks'][0]])
+        self.assertEqual(slips.merge(d, [row], [wk]), d)   # 두 번 더해도 같다
+
+    def test_refresh_keeps_old_when_failing(self):
+        import fetch_answers
+        with mock.patch.object(fetch_answers, 'one_week', return_value=16), mock.patch.object(slips, 'save') as sv:
+            self.assertFalse(slips.refresh('2099-01-04')); sv.assert_not_called()
+        with mock.patch.object(fetch_answers, 'one_week') as f:
+            self.assertFalse(slips.refresh(slips.load()['weeks'][-1])); f.assert_not_called()
+
+
 class BrowserTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -157,6 +179,14 @@ class BrowserTest(unittest.TestCase):
         self.pg.goto(self.site + '/', wait_until='networkidle')
         self.addCleanup(self.ctx.close)
 
+    def example(self, k):
+        """발췌해 둔 실제 답 k 번을 맨 위 표에서 고른다."""
+        x = json.load(open(os.path.join(APP, 'data', 'examples.json'), encoding='utf-8'))[k]
+        d = json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8'))
+        self.pg.select_option('#qsel', x['slug'])
+        self.pg.click(f'[data-slip="{d["wk"].index(x["week"])}-{home.AI.index(x["ai"])}"]')
+        self.assertEqual(self.pg.input_value('#txt'), x['text'])
+
     def paste(self, text):
         self.pg.fill('#txt', text)
         self.pg.click('#plan button[type=submit]')
@@ -164,7 +194,7 @@ class BrowserTest(unittest.TestCase):
     def test_first_screen(self):
         for k in range(3):   # 예시 셋 모두
             self.assertLessEqual(self.pg.evaluate('document.documentElement.scrollHeight'), 2500, k)
-            self.pg.click(f'[data-ex="{k}"]')
+            self.example(k)
         self.assertLessEqual(self.pg.evaluate('document.documentElement.scrollHeight'), 2500)
         self.assertFalse([u for _, u, _ in self.reqs if 'wevva.github.io' in u], '배포된 파일을 부름')
         self.assertTrue([u for _, u, _ in self.reqs if u == self.site + '/plan.js'])
@@ -174,12 +204,12 @@ class BrowserTest(unittest.TestCase):
         ctx = self.b.new_context(java_script_enabled=False)
         p2 = ctx.new_page(); p2.goto(self.site + '/')
         norm = lambda t: ' '.join(t.split())
-        a = [norm(p2.text_content(q)).replace(' ', '') for q in ('#ans', '#res')]
+        a = [norm(p2.text_content(q)).replace(' ', '') for q in ('#ans', '#res', '#slips')]
         opened = p2.locator('.stamp').count(); ctx.close()
         self.assertGreater(opened, 0)
         self.assertEqual(a[1], norm(self.pg.text_content('#res')).replace(' ', ''))
         self.pg.click('#plan button[type=submit]')   # 브라우저에서 다시 그린 장면도 같다
-        self.assertEqual(a, [norm(self.pg.text_content(q)).replace(' ', '') for q in ('#ans', '#res')])
+        self.assertEqual(a, [norm(self.pg.text_content(q)).replace(' ', '') for q in ('#ans', '#res', '#slips')])
         self.assertEqual(opened, self.pg.locator('.stamp').count())
 
     def test_paste_stays_in_browser_and_is_text(self):
@@ -200,7 +230,7 @@ class BrowserTest(unittest.TestCase):
         self.assertIn('붙여 넣은 글이 없습니다', self.pg.inner_text('#res'))
         none = next(p['n'] for p in json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8'))['places'] if not p['r'])
         self.paste(none)
-        self.assertIn('날짜별 예보가 없는 곳', self.pg.inner_text('#res'))
+        self.assertIn('날짜별 예보 없음', self.pg.inner_text('#res'))
 
     def test_move_calendar_share(self):
         self.pg.click('#move')
@@ -350,7 +380,7 @@ class BrowserTest(unittest.TestCase):
         clip('덕수궁 돌담길과 성수동'); self.pg.click('#newans')
         self.pg.wait_for_function("document.getElementById('fixed').textContent.includes('2 → 1 → 0')")
         self.assertIn('AI가 고쳤습니다', self.pg.inner_text('#fixed'))
-        self.pg.click('[data-ex="0"]')
+        self.example(0)
         self.assertFalse(self.pg.is_visible('#fixed'))
         self.assertEqual((self.errs, self.reqs[n:]), ([], []))
 
@@ -364,8 +394,39 @@ class BrowserTest(unittest.TestCase):
         self.assertIn(a['old']['week'], self.pg.inner_text('#fixed'))
         self.assertIn(a['slug'], self.pg.get_attribute('#exnote a', 'href'))
 
+    def test_question_table(self):
+        """맨 위 표: 숫자가 저장한 답과 맞고, 날짜·질문·칸을 바꾸면 아래 결과까지 바뀐다."""
+        d = json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8')); n = len(self.reqs)
+        q = next(x for x in d['qs'] if x['s'] == 'travel-attractions-best-general-2'); i = d['days'].index(self.pg.input_value('#day'))
+        hit = lambda k: sum(any(d['places'][x]['c'][k] == 1 for x in a[2]) for a in q['a'])
+        self.pg.select_option('#qsel', q['s'])
+        self.assertIn(f'AI 답 {len(q["a"])}건 중 {hit(i)}건', self.pg.inner_text('#slips h2'))
+        self.assertEqual(self.pg.locator('#slips .s').count(), len(q['a']))
+        self.assertEqual(self.pg.locator('#slips .s.shut').count(), hit(i))
+        self.pg.click(f'[data-day="{i + 1}"]')
+        self.assertEqual(self.pg.locator('#slips .s.shut').count(), hit(i + 1))
+        self.pg.click(f'#slips [data-d="{i}"]')   # 주 단추로 되돌리면 달라진 문만 움직인다
+        self.assertEqual(self.pg.input_value('#day'), d['days'][i])
+        self.assertEqual(self.pg.locator('#slips .turn').count(), sum((any(d['places'][x]['c'][i] == 1 for x in a[2])) != (any(d['places'][x]['c'][i + 1] == 1 for x in a[2])) for a in q['a']))
+        self.assertEqual(self.pg.get_attribute(f'#slips [data-d="{i}"]', 'aria-pressed'), 'true')
+        a = q['a'][0]; self.pg.click(f'[data-slip="{a[0]}-{a[1]}"]')
+        self.assertEqual(sorted(self.pg.input_value('#txt').split('\n')), sorted(d['places'][x]['n'] for x in a[2]))
+        self.assertIn(q['s'], self.pg.get_attribute('#exnote a', 'href'))
+        self.assertEqual((self.reqs[n:], self.errs), ([], []))
+
+    def test_new_week_notice(self):
+        """지난번 고른 질문을 기억하고, 새 측정 주가 들어왔을 때만 알린다."""
+        self.pg.select_option('#qsel', 'travel-attractions-best-general-2'); self.pg.reload(wait_until='networkidle')
+        self.assertEqual(self.pg.input_value('#qsel'), 'travel-attractions-best-general-2')
+        self.assertFalse(self.pg.is_visible('#saved'))
+        self.pg.evaluate("localStorage['bumbim.q'] = JSON.stringify({s: 'travel-attractions-best-general-2', w: '2026-12-01'})"); self.pg.reload(wait_until='networkidle')
+        self.assertIn('새 답이 들어왔습니다', self.pg.inner_text('#saved'))
+        self.pg.reload(wait_until='networkidle'); self.assertFalse(self.pg.is_visible('#saved'))
+        self.pg.goto('about:blank'); self.pg.goto(self.site + '/#q=cultural-best-general-8', wait_until='networkidle')
+        self.assertEqual(self.pg.input_value('#qsel'), 'cultural-best-general-8')
+
     def test_no_errors(self):
-        self.pg.click('[data-ex="2"]')
+        self.example(2)
         self.pg.wait_for_timeout(200)
         self.assertEqual(self.errs, [])
 
