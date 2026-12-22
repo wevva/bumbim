@@ -54,6 +54,11 @@ def best_day(data, ps, i, weekend=False):
     return min(idx, key=lambda j: (*score(ps, j), j)) if idx else i
 
 
+def better(ps, i, j):
+    """쉬는 곳이 줄지도, 덜 몰리지도 않으면 옮기라고 하지 않는다."""
+    return score(ps, j) < score(ps, i)
+
+
 def lower_count(ps, i, j):
     both = [p for p in ps if p['r'] and p['r'][i] is not None and p['r'][j] is not None]
     return sum(p['r'][j] < p['r'][i] for p in both), sum(p['r'][j] > p['r'][i] for p in both), len(both)
@@ -87,7 +92,7 @@ def scene_html(data, text, spans, i):
     day = day_ko(dt.date.fromisoformat(data['days'][i]))
     by = {s: p for p, s, _ in spans}
     shut = sum(p['c'][i] == 1 for p, _, _ in spans)
-    head = f'{day}에 가면 {len(spans)}곳 가운데 <b>{shut}곳이 쉽니다</b>' if shut else f'{day}, 쉬는 날로 확인된 곳은 없습니다'
+    head = f'{day}에 가면 <b>쉽니다</b>' if shut and len(spans) == 1 else f'{day}에 가면 {len(spans)}곳 가운데 <b>{shut}곳이 쉽니다</b>' if shut else f'{day}, 쉬는 날로 확인된 곳은 없습니다'
     ps = ''
     for w in windows(text, [(s, t) for _, s, t in spans]):
         k, h = w['a'], '…' if w['head'] else ''
@@ -106,6 +111,8 @@ def result_html(data, ps, i, weekend=True):
     days = [dt.date.fromisoformat(d) for d in data['days']]
     unk = [p for p in ps if p['c'][i] is None]
     j = best_day(data, ps, i, weekend)
+    stay = j != i and not better(ps, i, j)
+    j = i if stay else j
     lis = []
     for p in ps:
         c = p['c'][i]
@@ -121,7 +128,9 @@ def result_html(data, ps, i, weekend=True):
         name = f'<a href="{p["u"]}">{e(p["n"])}</a>' if p['u'] else e(p['n'])
         lis.append(f'<li><p class="pn"><b>{name}</b><span class="tag {cls}">{lab}</span></p><p class="pd">{rule}{src}{gr}</p><p class="pc">{crowd}</p>{links}</li>')
     lo, hi, n = lower_count(ps, i, j)
-    if j == i:
+    if stay:
+        move = f'<h2 id="res-h" class="move">앞으로 30일{"의 주말" if weekend else ""} 가운데 {day_ko(days[i])}보다 나은 날은 없습니다.</h2>'
+    elif j == i:
         move = f'<h2 id="res-h" class="move">{day_ko(days[i])}이 앞으로 30일{"의 주말" if weekend else ""} 가운데 이 일정에 가장 나은 날입니다.</h2>'
     else:
         sj = sum(p['c'][j] == 1 for p in ps)

@@ -196,7 +196,23 @@ def find(text, table=None, spans=False):
     table = table or entries()
     pairs = sorted(((a, i) for i, x in enumerate(table) for a in x['alias']), key=lambda p: (-len(p[0]), p[0]))
     low, used, hit = text.lower(), [False] * len(text), {}
+    pos = [k for k, ch in enumerate(low) if ch not in ' \u00a0']   # 띄어쓰기를 뺀 글과 원래 자리
+    tight = ''.join(low[k] for k in pos)
+    for a, i in pairs:   # 다섯 글자 이상이면 '국립 중앙 박물관'처럼 띄어 써도 찾는다
+        b = a.lower().replace(' ', '')
+        if len(b) < 5:
+            continue
+        q = tight.find(b)
+        while q >= 0:
+            s, end = pos[q], pos[q + len(b) - 1] + 1
+            if not any(used[s:end]):
+                used[s:end] = [True] * (end - s)
+                if not (low[end:end + 1] == '역' and low[end + 1:end + 2] != '사'):
+                    hit[i] = min(hit.get(i, (s, end)), (s, end))
+            q = tight.find(b, q + 1)
     for a, i in pairs:
+        if len(a.replace(' ', '')) >= 5:
+            continue
         s = low.find(a.lower())
         while s >= 0:
             if not any(used[s:s + len(a)]) and not (len(a) <= 2 and s and '가' <= low[s - 1] <= '힣'):  # '아쿠아리움' 속 '리움'은 뺌

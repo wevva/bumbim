@@ -60,7 +60,7 @@ class ClosedTest(unittest.TestCase):
 
 @needs_data
 class FindTest(unittest.TestCase):
-    TEXTS = ['경복궁역에서 내려 창덕궁 후원, 남산골 한옥마을', '국립현대미술관 서울관과 덕수궁 돌담길', '부산 해운대와 제주 올레길', '코엑스 아쿠아리움과 리움, 서울 홍대',
+    TEXTS = ['경복궁역에서 내려 창덕궁 후원, 남산골 한옥마을', '국립현대미술관 서울관과 덕수궁 돌담길', '부산 해운대와 제주 올레길', '코엑스 아쿠아리움과 리움, 서울 홍대', '국립 중앙 박물관, 서울 시립 미술관, 롯데 월드 타워. 거기서 촌스러운 국립중앙박물관역',
              '**1. DDP**(동대문디자인플라자)\n2. ddp 근처', '<img src=x onerror=alert(1)> 경복궁', '']
 
     def test_same_as_js(self):
@@ -80,6 +80,7 @@ class FindTest(unittest.TestCase):
         self.assertNotIn('경복궁', js['find'][0])
         self.assertEqual(js['find'][2], [])
         self.assertEqual(js['find'][3], ['코엑스 아쿠아리움', '리움미술관', '홍대'])
+        self.assertEqual(js['find'][4], ['국립중앙박물관', '서울시립미술관', '롯데월드타워'])
         self.assertEqual(js['all'], home.best_day(d, ps, 0))
         self.assertEqual(js['we'], home.best_day(d, ps, 0, True))
         self.assertIn('DTEND;VALUE=DATE:20270101', js['ics'])
@@ -196,6 +197,14 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.pg.evaluate("document.getElementById('scene').nextElementSibling.id"), 'res')
         self.paste('부산 해운대')
         self.assertFalse(self.pg.is_visible('#scene'))
+
+    def test_no_pointless_move(self):
+        d = data(); p = [x for x in d['places'] if x['n'] == '경복궁']
+        i = next(k for k in range(1, 30) if p[0]['c'][k] == 0 and not home.better(p, k, home.best_day(d, p, k, True)) and dt.date.fromisoformat(d['days'][k]).weekday() < 5)
+        self.pg.fill('#day', d['days'][i])
+        self.paste('경복궁')
+        self.assertIn('나은 날은 없습니다', self.pg.inner_text('#res'))
+        self.assertEqual(self.pg.locator('#move').count(), 0)
 
     def test_long_answer_keeps_closed_lines(self):
         names = [p['n'] for p in json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8'))['places']]

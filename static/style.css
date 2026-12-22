@@ -218,7 +218,7 @@ textarea {
 .plan .btn { grid-column: 2; grid-row: 1 / span 3; }
 .tag { display: inline-block; font-size: 13px; font-weight: 700; }
 .tag.shut { background: var(--l3); color: #fff; padding: 1px 8px; }
-.tag.open { color: var(--l0); }
+.tag.open { color: var(--ink); }
 .tag.unk { color: var(--soft); font-weight: 400; }
 .acts { margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .acts .btn { flex: 1; margin: 0; }
@@ -243,5 +243,5 @@ textarea {
   .fact, .links { grid-column: 1 / -1; }
   .links { column-gap: 56px; }
 }
-/* 노란 칸은 흰 글자가 안 읽혀 먹색으로 */
-.chip.l1, .strip li.l1, .heat td.l1, .gaptable td.l1 { color: var(--ink); }
+/* 노란 칸과 주황 칸은 흰 글자가 안 읽혀 먹색으로 */
+.chip.l1, .strip li.l1, .heat td.l1, .gaptable td.l1, .chip.l2, .strip li.l2, .heat td.l2, .gaptable td.l2 { color: var(--ink); }

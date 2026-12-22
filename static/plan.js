@@ -13,7 +13,19 @@
     var low = text.toLowerCase(), used = new Uint8Array(low.length), hit = {}, pairs = [];
     places.forEach(function (p, i) { p.a.forEach(function (a) { pairs.push([a.toLowerCase(), i]); }); });
     pairs.sort(function (x, y) { return y[0].length - x[0].length || (x[0] < y[0] ? -1 : 1); });
+    var pos = [], tight = '';   // 띄어쓰기를 뺀 글과 원래 자리
+    for (var n = 0; n < low.length; n++) if (low[n] !== ' ' && low[n] !== '\u00a0') { pos.push(n); tight += low[n]; }
+    pairs.forEach(function (pr) {   // 다섯 글자 이상이면 '국립 중앙 박물관'처럼 띄어 써도 찾는다
+      var b = pr[0].replace(/ /g, ''); if (b.length < 5) return;
+      for (var q = tight.indexOf(b); q >= 0; q = tight.indexOf(b, q + 1)) {
+        var s = pos[q], end = pos[q + b.length - 1] + 1;
+        if (used.subarray(s, end).indexOf(1) >= 0) continue;
+        used.fill(1, s, end);
+        if (!(low[end] === '역' && low[end + 1] !== '사') && (!hit[pr[1]] || s < hit[pr[1]].s)) hit[pr[1]] = { p: places[pr[1]], s: s, e: end };
+      }
+    });
     pairs.forEach(function (pr) {
+      if (pr[0].replace(/ /g, '').length >= 5) return;
       var a = pr[0], s = low.indexOf(a);
       while (s >= 0) {
         var free = true, end = s + a.length;
@@ -82,6 +94,8 @@
     });
     return best;
   }
+  // 쉬는 곳이 줄지도, 덜 몰리지도 않으면 옮기라고 하지 않는다
+  function better(ps, i, j) { var a = score(ps, i), b = score(ps, j); return b[0] < a[0] || (b[0] === a[0] && b[1] < a[1] - 1e-9); }
   function lower(ps, i, j) {
     var both = ps.filter(function (p) { return p.r && p.r[i] !== null && p.r[j] !== null; });
     return [both.filter(function (p) { return p.r[j] < p.r[i]; }).length, both.filter(function (p) { return p.r[j] > p.r[i]; }).length, both.length];
@@ -93,7 +107,7 @@
       'DTSTART;VALUE=DATE:' + iso.replace(/-/g, ''), 'DTEND;VALUE=DATE:' + n, 'SUMMARY:' + icsText(title), 'DESCRIPTION:' + icsText(desc), 'URL:' + url,
       'BEGIN:VALARM', 'TRIGGER:-PT4H', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsText('내일 나들이, 휴관 공지를 한 번 더 확인하세요'), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n') + '\r\n';
   }
-  var api = { find: find, spans: spans, windows: windows, changes: changes, score: score, bestDay: bestDay, lower: lower, dayKo: dayKo, ics: ics };
+  var api = { find: find, spans: spans, windows: windows, changes: changes, score: score, better: better, bestDay: bestDay, lower: lower, dayKo: dayKo, ics: ics };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   var doc = root.document, $ = function (id) { return doc.getElementById(id); };
@@ -112,7 +126,8 @@
   function drawScene(text, sp, i) {
     var iso = dayKo(D.days[i]), shut = sp.filter(function (x) { return x.p.c[i] === 1; }).length, h = el('h2'), paper = el('div', 'paper'), ws = windows(text, sp);
     h.id = 'scene-h';
-    if (shut) { h.append(iso + '에 가면 ' + sp.length + '곳 가운데 '); h.appendChild(el('b', '', shut + '곳이 쉽니다')); } else h.textContent = iso + ', 쉬는 날로 확인된 곳은 없습니다';
+    if (shut && sp.length === 1) { h.append(iso + '에 가면 '); h.appendChild(el('b', '', '쉽니다')); }
+    else if (shut) { h.append(iso + '에 가면 ' + sp.length + '곳 가운데 '); h.appendChild(el('b', '', shut + '곳이 쉽니다')); } else h.textContent = iso + ', 쉬는 날로 확인된 곳은 없습니다';
     if (ws.length > 6) {   // 긴 답은 쉬는 곳이 나온 부분만
       var only = ws.filter(function (w) { return w.at.some(function (x) { return x.p.c[i] === 1; }); });
       ws = only.length ? only : ws.slice(0, 6);
@@ -136,11 +151,13 @@
   }
 
   function draw(ps, i, j) {
+    var stay = j !== i && !better(ps, i, j); if (stay) j = i;
     var iso = D.days[i];
     var unk = ps.filter(function (p) { return p.c[i] === null; }).length;
     res.textContent = '';
     var mv = el('h2', 'move'); mv.id = 'res-h';
-    if (j === i) mv.textContent = dayKo(iso) + '이 ' + (weekend.checked ? '앞으로 30일의 주말' : '앞으로 30일') + ' 가운데 이 일정에 가장 나은 날입니다.';
+    if (stay) mv.textContent = (weekend.checked ? '앞으로 30일의 주말' : '앞으로 30일') + ' 가운데 ' + dayKo(iso) + '보다 나은 날은 없습니다.';
+    else if (j === i) mv.textContent = dayKo(iso) + '이 ' + (weekend.checked ? '앞으로 30일의 주말' : '앞으로 30일') + ' 가운데 이 일정에 가장 나은 날입니다.';
     else {
       var sj = score(ps, j)[0], lo = lower(ps, i, j);
       mv.appendChild(el('b', '', dayKo(D.days[j])));
@@ -168,7 +185,7 @@
     });
     res.appendChild(ol);
     res.appendChild(el('p', 'note', '집중률은 장소마다 그곳 기준으로 낸 예보라 같은 곳의 날짜끼리만 견줍니다. 높을수록 몰립니다.' + (unk ? ' 휴관일을 확인하지 못한 ' + unk + '곳은 가기 전에 직접 확인하세요.' : '')));
-    acts.hidden = false; $('kept').hidden = true; cur = { ps: ps, i: i };
+    acts.hidden = false; $('kept').hidden = true; $('share').textContent = '일정 보내기'; cur = { ps: ps, i: i };
   }
 
   // 페이지가 어제 만들어졌어도 지난 날짜는 권하지 않는다(한국 시간)
