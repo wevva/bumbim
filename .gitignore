@@ -1,0 +1,5 @@
+.env
+.cache/
+dist/
+__pycache__/
+data/snapshot.json
