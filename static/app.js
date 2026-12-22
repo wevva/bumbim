@@ -66,7 +66,27 @@
     }
     seg('when', 'h', 'h'); seg('kind', 'k', 'k'); seg('sort', 's', 's');
     render();
+
+    // 내 장소: 저장한 곳의 지난번 혼잡도와 지금을 견줌(이 기기 브라우저에만 저장)
+    var fav = loadFav(), cds = Object.keys(fav);
+    if (cds.length) {
+      var ul = document.getElementById('mine-list');
+      cds.forEach(function (cd) {
+        var r = byCd[cd]; if (!r) return;
+        var before = fav[cd].level, now = r.level;
+        var chg = before && now && before !== now ? '지난번 ' + before + ' → 지금 ' + now : (before ? '지난번과 같음' : '');
+        var li = document.createElement('li');
+        li.innerHTML = '<a href="' + B.site + '/p/' + cd + '/">' + r.name + '</a> <span class="chip ' + (CLS[now] || 'lx') + '">' + (now || '정보 없음') + '</span><span class="chg">' + chg + '</span>';
+        ul.appendChild(li);
+        fav[cd].level = now; fav[cd].at = B.crowdTime;
+      });
+      saveFav(fav);
+      document.getElementById('mine').hidden = false;
+    }
   }
+
+  function loadFav() { try { return JSON.parse(localStorage.getItem('bumbim:fav') || '{}'); } catch (e) { return {}; } }
+  function saveFav(f) { try { localStorage.setItem('bumbim:fav', JSON.stringify(f)); } catch (e) {} }
 
   // ── 장소 페이지: 캘린더(.ics)와 공유
   var place = document.querySelector('main.place');
@@ -88,6 +108,22 @@
       a.href = URL.createObjectURL(new Blob([body], { type: 'text/calendar' }));
       a.download = name + '.ics'; a.click();
     });
+    var save = document.getElementById('save');
+    if (save) {
+      var f0 = loadFav();
+      function paint() {
+        var on = !!loadFav()[place.dataset.cd];
+        save.setAttribute('aria-pressed', on ? 'true' : 'false');
+        save.textContent = on ? '내 장소에서 빼기' : '내 장소에 저장';
+      }
+      paint();
+      save.addEventListener('click', function () {
+        var f = loadFav();
+        if (f[place.dataset.cd]) delete f[place.dataset.cd];
+        else f[place.dataset.cd] = { level: place.dataset.level || null, at: new Date().toISOString() };
+        saveFav(f); paint();
+      });
+    }
     var share = document.getElementById('share');
     if (share) share.addEventListener('click', function () {
       var text = document.title;

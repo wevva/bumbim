@@ -130,6 +130,42 @@ def build():
     tb, tk = busy_share(top)
     lb, lk = busy_share(low)
     quiet_top = [r for r in top if r['c'].get('level') == '여유']
+    gi = snap.get('genrank_info', {'ok': True})
+    if not gi.get('ok', True):
+        stale += (f'<p class="warn" role="status">GenRank.com API가 지금 응답하지 않아 측정 주 {e(snap["week_start"])}에 받아 둔 '
+                  f'AI 추천을 보여 줍니다. ({e(gi.get("tried_at") or "")}에 다시 시도함)</p>')
+
+    # ── 질문별로 묶기: "AI에게 이렇게 물으면 어디를 답하나"
+    by_cd = {r['p']['cd']: r for r in rows}
+    questions = {}
+    for r in rows:
+        for en in r['g']['entities']:
+            for q in en['questions']:
+                d = questions.setdefault(q['slug'], {'slug': q['slug'], 'text': q['text'], 'places': {}})
+                cur = d['places'].get(r['p']['cd'])
+                cand = {'cd': r['p']['cd'], 'ent': en['name'], 'slug': en['slug'], 'k': len(q['surfaces']),
+                        'surfaces': q['surfaces'], 'mean_rank': q.get('mean_rank') or 99}
+                if not cur or (cand['k'], -cand['mean_rank']) > (cur['k'], -cur['mean_rank']):
+                    d['places'][r['p']['cd']] = cand
+    for d in questions.values():
+        d['list'] = sorted(d['places'].values(), key=lambda x: (-x['k'], x['mean_rank']))
+        known = [x for x in d['list'] if lvl_idx(by_cd[x['cd']]['c'].get('level')) >= 0]
+        d['busy'] = [x for x in known if lvl_idx(by_cd[x['cd']]['c'].get('level')) >= 2]
+        d['quiet'] = [x for x in known if by_cd[x['cd']]['c'].get('level') == '여유']
+        d['known'] = len(known)
+    qlist = sorted(questions.values(), key=lambda d: -len(d['list']))
+    featured = [d for d in qlist if len(d['list']) >= 3][:12]
+
+    # ── 이번 주 발견: AI의 답이 몇 곳에 몰려 있나 (질문×AI 서비스 답 건수)
+    votes = {}
+    for d in qlist:
+        for x in d['list']:
+            votes[x['cd']] = votes.get(x['cd'], 0) + x['k']
+    total_votes = sum(votes.values()) or 1
+    top4 = sorted(votes.items(), key=lambda kv: -kv[1])[:4]
+    top4_share = round(100 * sum(v for _, v in top4) / total_votes)
+    top4_busy = [cd for cd, _ in top4 if lvl_idx(by_cd[cd]['c'].get('level')) >= 2]
+    n_places_with_votes = sum(1 for v in votes.values() if v > 0)
 
     data_for_js = [{
         'cd': r['p']['cd'], 'name': r['p']['short'], 'kind': r['p']['kind'], 'lat': r['p']['lat'], 'lng': r['p']['lng'],
@@ -154,21 +190,40 @@ def build():
 {f'<span class="src">AI가 말한 이름: {gr_link(ent_url(top_e["slug"]), top_e["name"])} · {gr_link("/c/" + top_e["best_cat"], CAT_NAME.get(top_e["best_cat"], ""))} {top_e["rank"]}위</span>' if top_e else ''}
 </li>''')
 
-    insight = f'''<section class="find" aria-labelledby="find-h">
-<h2 id="find-h">이번 주 발견</h2>
-<p class="big">AI 6곳이 모두 추천한 서울 {tk}곳 가운데 <b>{tb}곳</b>이 지금 "약간 붐빔" 이상이고,
-AI 3곳 이하만 말한 {lk}곳 가운데서는 <b>{lb}곳</b>입니다.</p>
-<p>AI 6곳이 다 추천했는데 지금 "여유"인 곳: {', '.join(f'<a href="{SITE}/p/{r["p"]["cd"]}/">{e(r["p"]["short"])}</a>' for r in quiet_top) or '없음'}</p>
-<p class="note">혼잡도 {e(ci.get("data_time") or "")} 기준, AI 추천 측정 주 {e(snap["week_start"])}. 한 시점의 값이라 시간대에 따라 달라집니다. 매시간 새로 계산합니다.</p>
-</section>'''
+    def plink(cd):
+        return f'<a href="{SITE}/p/{cd}/">{e(by_cd[cd]["p"]["short"])}</a>'
 
-    body = f'''<header class="top">
+    insight = f"""<section class="find" aria-labelledby="find-h">
+<h2 id="find-h">이번 주 발견</h2>
+<p class="big">AI 6곳이 서울 나들이 질문 {len(qlist)}개에 낸 답 {total_votes}건 가운데 <b>{top4_share}%</b>가
+{', '.join(plink(cd) for cd, _ in top4)} 네 곳에 몰려 있습니다.</p>
+<p>AI가 한 번이라도 말한 서울 장소는 {n_places_with_votes}곳입니다. 지금 이 네 곳 가운데 "약간 붐빔" 이상: <b>{len(top4_busy)}곳</b>{(' (' + ', '.join(plink(cd) for cd in top4_busy) + ')') if top4_busy else ''}.</p>
+<p>AI 6곳이 모두 추천한 {tk}곳 가운데 지금 "약간 붐빔" 이상은 {tb}곳, AI 3곳 이하만 말한 {lk}곳 가운데서는 {lb}곳. AI가 다 추천했는데 지금 "여유"인 곳: {', '.join(plink(r["p"]["cd"]) for r in quiet_top) or '없음'}</p>
+<p class="note">답 건수 = 질문마다 그 장소를 말한 AI 서비스 수의 합(최근 4주, 측정 주 {e(snap["week_start"])}). 혼잡도 {e(ci.get("data_time") or "")} 기준, 매시간 다시 계산합니다.</p>
+</section>"""
+
+    qcards = []
+    for d in featured:
+        busy_n, known_n = len(d['busy']), d['known']
+        quiet = [x for x in d['quiet']][:2]
+        qcards.append(f"""<li class="q"><a href="{SITE}/q/{d['slug']}/">
+<span class="qt">“{e(d['text'])}”</span>
+<span class="qa">AI가 답한 {len(d['list'])}곳 · 지금 붐빔 이상 <b>{busy_n}</b>곳{(' · 여유: ' + ', '.join(e(by_cd[x['cd']]['p']['short']) for x in quiet)) if quiet else ''}</span></a></li>""")
+
+    body = f"""<header class="top">
 <p class="brand"><a href="{SITE}/">붐빔예보</a></p>
-<h1>AI가 다 같이 추천한 서울 명소, 지금 가면 붐빌까</h1>
-<p class="lede">AI 6곳이 추천하는 서울 46곳의 실시간 혼잡도와 앞으로 12시간 예보를 한 화면에. 덜 붐비는 시간을 골라 바로 길을 찾으세요.</p>
+<h1>AI에게 물어본 서울 나들이, 그 답에 ‘지금’을 더했습니다</h1>
+<p class="lede">AI 서비스 6곳의 답은 일주일에 한 번 바뀌지만, 사람들은 지금 움직입니다. 질문을 고르면 AI가 답한 서울 명소가 지금 붐비는지, 몇 시에 가면 덜 붐비는지 서울시 실시간 혼잡도로 알려 드립니다.</p>
 </header>
 <main>
 {stale}
+<section id="mine" class="mine" hidden aria-labelledby="mine-h"><h2 id="mine-h">내 장소</h2><ul id="mine-list"></ul></section>
+<section aria-labelledby="ask-h"><h2 id="ask-h">AI에게 이렇게 물으면</h2>
+<ol class="qs-grid">{''.join(qcards)}</ol>
+<p class="note">질문 {len(qlist)}개 전체는 아래 장소 페이지마다 이어집니다. 질문과 AI 답변 원문: GenRank.com</p>
+</section>
+{insight}
+<section aria-labelledby="all-h"><h2 id="all-h">서울 46곳 지금</h2>
 <form class="ctl" aria-label="보기 조건">
 <fieldset><legend>언제</legend><div class="seg" id="when"><button type="button" data-h="0" aria-pressed="true">지금</button></div></fieldset>
 <fieldset><legend>어디</legend><div class="seg" id="kind">
@@ -180,13 +235,13 @@ AI 3곳 이하만 말한 {lk}곳 가운데서는 <b>{lb}곳</b>입니다.</p>
 <ol class="list" id="list">
 {''.join(lis)}
 </ol>
-{insight}
+</section>
 </main>
 {footer(snap)}
 <script>window.BUMBIM={json.dumps({'rows': data_for_js, 'site': SITE, 'week': snap['week_start'], 'crowdTime': ci.get('data_time')}, ensure_ascii=False)};</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="{SITE}/app.js"></script>'''
+<script src="{SITE}/app.js"></script>"""
     desc = f'AI 6곳이 추천하는 서울 명소 46곳의 실시간 혼잡도와 12시간 혼잡 예보. {ci.get("data_time") or ""} 기준.'
     open(os.path.join(DIST, 'index.html'), 'w', encoding='utf-8').write(
         page('붐빔예보 — AI가 추천한 서울 명소, 지금 붐빌까', desc, '/', body))
@@ -208,7 +263,7 @@ AI 3곳 이하만 말한 {lk}곳 가운데서는 <b>{lb}곳</b>입니다.</p>
         ai_rows = []
         for en in g['entities']:
             qs = ''.join(
-                f'<li>{gr_link(q_url(q["slug"]), "“" + q["text"] + "”")} <span class="who">{len(q["surfaces"])}/6 · {e(", ".join(q["surfaces"]))}</span></li>'
+                f'<li><a href="{SITE}/q/{q["slug"]}/">“{e(q["text"])}”</a> <span class="who">{len(q["surfaces"])}/6 · {e(", ".join(q["surfaces"]))} · {gr_link(q_url(q["slug"]), "원문")}</span></li>'
                 for q in en['questions'][:3])
             ai_rows.append(f'''<li class="ent">
 <p>{gr_link(ent_url(en["slug"]), en["name"])} — {gr_link("/c/" + en["best_cat"], CAT_NAME.get(en["best_cat"], ""))} {en["rank"]}위</p>
@@ -222,7 +277,7 @@ AI 3곳 이하만 말한 {lk}곳 가운데서는 <b>{lb}곳</b>입니다.</p>
 <h1>{q} <span class="h1sub">지금 {e(c.get("level") or "정보 없음")}</span></h1>
 <p class="lede">AI 6곳 중 <b>{r["n"]}곳</b>이 추천하는 곳 · 서울시 기준 장소 「{e(p["area"])}」</p>
 </header>
-<main class="place" data-cd="{p['cd']}" data-name="{q}">
+<main class="place" data-cd="{p['cd']}" data-name="{q}" data-level="{e(c.get('level') or '')}">
 {stale}
 <section aria-labelledby="h-now"><h2 id="h-now">혼잡도</h2>
 <p class="now">{crowd_chip(c.get("level"))} 약 {c.get("min", 0):,}~{c.get("max", 0):,}명 <small>({e(c.get("time") or "")} 기준)</small></p>
@@ -231,7 +286,7 @@ AI 3곳 이하만 말한 {lk}곳 가운데서는 <b>{lb}곳</b>입니다.</p>
 </section>
 <section class="act" aria-labelledby="h-go"><h2 id="h-go">가기</h2>
 <p><a class="btn" href="{naver}" rel="noopener">네이버 지도로 길찾기</a> <a class="btn" href="{kakao}" rel="noopener">카카오맵</a></p>
-<p>{(f'<label>갈 시각 <select id="go-time">' + ''.join(f'<option value="{e(f["time"])}"{" selected" if bt and f["time"] == bt["time"] else ""}>{e(f["time"][11:16])} ({e(f["level"])})</option>' for f in c.get("forecast", [])) + '</select></label> <button class="btn" type="button" id="ics">캘린더에 담기</button> ') if c.get("forecast") else ''}<button class="btn" type="button" id="share">친구에게 보내기</button></p>
+<p>{(f'<label>갈 시각 <select id="go-time">' + ''.join(f'<option value="{e(f["time"])}"{" selected" if bt and f["time"] == bt["time"] else ""}>{e(f["time"][11:16])} ({e(f["level"])})</option>' for f in c.get("forecast", [])) + '</select></label> <button class="btn" type="button" id="ics">캘린더에 담기</button> ') if c.get("forecast") else ''}<button class="btn" type="button" id="share">친구에게 보내기</button> <button class="btn" type="button" id="save" aria-pressed="false">내 장소에 저장</button></p>
 </section>
 <section aria-labelledby="h-ai"><h2 id="h-ai">AI는 여기를 어떻게 말했나</h2>
 <p>AI 서비스 6곳에 아래 질문을 했을 때 이곳을 답에 넣은 서비스: {e(", ".join(g["surfaces"]) or "없음")}</p>
@@ -248,11 +303,52 @@ AI 3곳 이하만 말한 {lk}곳 가운데서는 <b>{lb}곳</b>입니다.</p>
             page(f'{p["short"]} 지금 혼잡도 · AI 6곳 중 {r["n"]}곳 추천 | 붐빔예보', desc, f'/p/{p["cd"]}/', body,
                  og=f'og/{p["cd"]}.png'))
 
+    # ── 질문별 페이지: AI의 답 + 지금 혼잡도
+    for d in qlist:
+        os.makedirs(os.path.join(DIST, 'q', d['slug']), exist_ok=True)
+        lis_q = []
+        for i, x in enumerate(d['list'], 1):
+            rr = by_cd[x['cd']]
+            c = rr['c']
+            bt = rr['bt']
+            lis_q.append(f"""<li class="row"><a class="rowlink" href="{SITE}/p/{x['cd']}/">
+<span class="nm">{e(rr['p']['short'])}<small>AI가 말한 이름: {e(x['ent'])}</small></span>
+<span class="ai">{ai_meter(x['k'])}</span>
+<span class="cr">{crowd_chip(c.get('level'))}</span>
+{f'<span class="bt">{e(bt["time"][11:16])}부터 {e(bt["level"])}</span>' if bt else ''}
+</a><span class="src">{e(', '.join(x['surfaces']))} · {gr_link(ent_url(x['slug']), 'GenRank.com에서 보기')}</span></li>""")
+        busy_n = len(d['busy'])
+        quiet = d['quiet']
+        if quiet:
+            go = '지금 바로 가기 좋은 곳(여유): ' + ', '.join(f'<a href="{SITE}/p/{x["cd"]}/">{e(by_cd[x["cd"]]["p"]["short"])}</a>' for x in quiet)
+        else:
+            go = '지금 "여유"인 곳이 없습니다. 장소를 눌러 덜 붐비는 시각을 확인하세요.'
+        first = d['list'][0]
+        first_lv = by_cd[first['cd']]['c'].get('level') or '정보 없음'
+        body = f"""<header class="top">
+<p class="brand"><a href="{SITE}/">붐빔예보</a></p>
+<p class="ask">AI에게 물었습니다</p>
+<h1>“{e(d['text'])}”</h1>
+<p class="lede">AI 서비스 6곳이 서울에서 답한 곳 {len(d['list'])}곳 · 지금 "약간 붐빔" 이상 <b>{busy_n}곳</b> · AI가 가장 많이 말한 곳 「{e(by_cd[first['cd']]['p']['short'])}」 지금 "{e(first_lv)}"</p>
+</header>
+<main>
+{stale}
+<p class="advice">{go}</p>
+<ol class="list">{''.join(lis_q)}</ol>
+<p class="note">AI 수 = 이 질문에 그 장소를 답한 AI 서비스 수(최근 4주, 측정 주 {e(snap['week_start'])}). 질문과 AI별 답변 원문: {gr_link(q_url(d['slug']), 'GenRank.com 질문 페이지')}. 혼잡도 {e(ci.get('data_time') or '')} 기준.</p>
+<p class="back"><a href="{SITE}/">← 다른 질문 보기</a></p>
+</main>
+{footer(snap)}"""
+        desc = f'AI에게 “{d["text"]}”라고 물으면 나오는 서울 {len(d["list"])}곳, 지금 {busy_n}곳이 붐빔 이상. 실시간 혼잡도와 덜 붐비는 시각.'
+        open(os.path.join(DIST, 'q', d['slug'], 'index.html'), 'w', encoding='utf-8').write(
+            page(f'“{d["text"]}” AI 답, 지금 붐빌까 | 붐빔예보', desc, f'/q/{d["slug"]}/', body,
+                 og=f'og/{first["cd"]}.png'))
+
     # ── 공유 그림, sitemap, robots
     import og
     og.make_all(rows, snap, os.path.join(DIST, 'og'))
     now = dt.datetime.now().strftime('%Y-%m-%d')
-    urls = [SITE + '/'] + [f'{SITE}/p/{r["p"]["cd"]}/' for r in rows]
+    urls = [SITE + '/'] + [f'{SITE}/p/{r["p"]["cd"]}/' for r in rows] + [f'{SITE}/q/{d["slug"]}/' for d in qlist]
     open(os.path.join(DIST, 'sitemap.xml'), 'w', encoding='utf-8').write(
         '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         + ''.join(f'<url><loc>{u}</loc><lastmod>{now}</lastmod><changefreq>hourly</changefreq></url>\n' for u in urls)

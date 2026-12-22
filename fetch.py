@@ -159,9 +159,17 @@ def main():
     places = json.load(open(os.path.join(DATA, 'places.json'), encoding='utf-8'))['places']
     snap_path = os.path.join(DATA, 'snapshot.json')
     old = json.load(open(snap_path, encoding='utf-8')) if os.path.exists(snap_path) else {}
-    week, gr = fetch_genrank(places)
-    crowd = fetch_crowd(places)
     now = dt.datetime.now(KST).strftime('%Y-%m-%d %H:%M')
+    try:
+        week, gr = fetch_genrank(places)
+        genrank_info = {'ok': True, 'tried_at': now}
+    except Exception as e:  # GenRank 장애·한도 초과: 지난 주 값을 쓰고 화면에 알린다
+        if not old.get('genrank'):
+            raise
+        print('GenRank 실패, 지난 값 사용:', type(e).__name__, e, file=sys.stderr)
+        week, gr = old['week_start'], old['genrank']
+        genrank_info = {'ok': False, 'tried_at': now}
+    crowd = fetch_crowd(places)
     if len(crowd) < len(places) // 2 and old.get('crowd'):
         # 서울시 서버가 응답하지 않으면 지난 혼잡도를 그대로 쓰고, 화면에 그 시각을 알린다
         crowd_info = {'ok': False, 'tried_at': now, 'data_time': old.get('crowd_info', {}).get('data_time')}
@@ -169,7 +177,7 @@ def main():
     else:
         crowd_info = {'ok': True, 'tried_at': now,
                       'data_time': max((c['time'] for c in crowd.values() if c.get('time')), default=now)}
-    snap = {'week_start': week, 'built_at': now, 'crowd_info': crowd_info, 'genrank': gr, 'crowd': crowd}
+    snap = {'week_start': week, 'built_at': now, 'crowd_info': crowd_info, 'genrank_info': genrank_info, 'genrank': gr, 'crowd': crowd}
     json.dump(snap, open(snap_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     print(f'GenRank 주 {week}, 혼잡도 {len(crowd)}곳, 서울시 응답 {"정상" if crowd_info["ok"] else "없음(지난 값 사용)"}')
 

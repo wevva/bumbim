@@ -95,3 +95,21 @@ select { font: inherit; padding: 7px; border: 1.5px solid var(--ink); background
   .nm { font-size: 17px; }
 }
 :focus-visible { outline: 3px solid var(--l2); outline-offset: 2px; }
+
+/* 질문 고르기 */
+.qs-grid { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--ink); }
+.q { border-bottom: 1px solid var(--line); }
+.q a { display: block; padding: 12px 0; text-decoration: none; }
+.qt { display: block; font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
+.qa { display: block; font-size: 14px; color: var(--soft); margin-top: 2px; }
+.qa b { color: var(--l3); }
+.q a:hover .qt { text-decoration: underline; }
+.ask { margin: 0; font-size: 14px; color: var(--soft); }
+@media (min-width: 900px) {
+  .qs-grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
+}
+/* 내 장소 */
+.mine { margin-top: 18px; }
+.mine ul { list-style: none; padding: 0; margin: 0; }
+.mine li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.mine .chg { font-size: 14px; color: var(--soft); margin-left: 6px; }
