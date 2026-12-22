@@ -262,8 +262,10 @@ def build():
     hero_items = []
     for r in quick:
         w = why(r['p']['cd'])
-        hero_items.append(f'<li><a href="{SITE}/p/{r["p"]["cd"]}/"><b>{e(r["p"]["short"])}</b> {crowd_chip(r["c"].get("level"))}'
-                          + (f'<small>AI {w[1]}곳이 “{e(w[0]["text"])}”에 답한 곳</small>' if w else '') + '</a></li>')
+        from urllib.parse import quote as _q
+        hero_items.append(f'<li><a href="{SITE}/p/{r["p"]["cd"]}/"><b>{e(r["p"]["short"])}</b> {crowd_chip(r["c"].get("level"))}</a>'
+                          + (f'<small>AI {w[1]}곳이 {gr_link(q_url(w[0]["slug"]), "“" + w[0]["text"] + "”")}에 답한 곳 · 측정 주 {e(snap["week_start"])}</small>' if w else '')
+                          + f'<a class="btn go" href="https://map.naver.com/p/search/{_q(r["p"]["short"])}" rel="noopener">지금 길찾기</a></li>')
     best_course_q = next((d for d in featured if d.get('plan') and (d['plan'].get('saved') or 0) > 0), None) or \
         next((d for d in featured if d.get('plan')), None)
     course_line = ''
@@ -308,11 +310,16 @@ def build():
         return LEVELS[min(3, max(0, round(a)))]
     def gname(g):
         return f'<a href="{SITE}/p/{g["cd"]}/">{e(g["name"])}</a>' if g['mapped'] else e(g['name'])
+    def glink(g):
+        if not g['mapped'] or not by_cd[g['cd']]['g']['entities']:
+            return ''
+        en = by_cd[g['cd']]['g']['entities'][0]
+        return ' · ' + gr_link(ent_url(en['slug']), 'GenRank.com')
     gap_sec = f"""<section class="gap" aria-labelledby="gap-h"><h2 id="gap-h">AI가 말하는 곳, 사람이 몰리는 곳</h2>
 <p class="big">AI 답을 가장 많이 받은 서울 10곳의 평균 혼잡은 <b>{e(lvl_word(avg_top))}</b>({avg_top:.1f}), AI가 한 번도 말하지 않은 {len(ai_zero)}곳은 <b>{e(lvl_word(avg_zero))}</b>({avg_zero:.1f})입니다.</p>
 <div class="gapcols">
 <div><h3>사람은 몰리는데 AI는 말하지 않는 곳</h3><ol>{''.join(f'<li>{gname(g)} <span class="muted">AI 답 0건 · 평균 {e(lvl_word(g["avg"]))}</span></li>' for g in busy_unseen)}</ol></div>
-<div><h3>AI는 많이 말하는데 한산한 곳</h3><ol>{''.join(f'<li>{gname(g)} <span class="muted">AI 답 {g["votes"]}건 · 평균 {e(lvl_word(g["avg"]))}</span></li>' for g in quiet_famous)}</ol></div>
+<div><h3>AI는 많이 말하는데 한산한 곳</h3><ol>{''.join(f'<li>{gname(g)} <span class="muted">AI 답 {g["votes"]}건{glink(g)} · 평균 {e(lvl_word(g["avg"]))}</span></li>' for g in quiet_famous)}</ol></div>
 </div>
 <p class="note">혼잡 평균 = 서울시 실시간 도시데이터 혼잡도 4단계(여유 0·보통 1·약간 붐빔 2·붐빔 3)의 관측 평균, 장소마다 최대 {n_obs}회({e(span_txt)}). 매시간 쌓이며 주말이 지나면 주말 값이 들어갑니다. AI 답 건수 = 질문 {len(qlist)}개에 그 장소를 답한 AI 서비스 수의 합(측정 주 {e(snap["week_start"])}). <a href="{SITE}/gap/">서울 {len(gap_rows)}곳 전체 표</a></p>
 </section>"""
@@ -335,7 +342,8 @@ def build():
         quiet = [x for x in d['quiet']][:2]
         qcards.append(f"""<li class="q"><a href="{SITE}/q/{d['slug']}/">
 <span class="qt">“{e(d['text'])}”</span>
-<span class="qa">AI가 답한 {len(d['list'])}곳 · 지금 붐빔 이상 <b>{busy_n}</b>곳{(' · 여유: ' + ', '.join(e(by_cd[x['cd']]['p']['short']) for x in quiet)) if quiet else ''}</span></a></li>""")
+<span class="qa">AI가 답한 {len(d['list'])}곳 · 지금 붐빔 이상 <b>{busy_n}</b>곳{(' · 여유: ' + ', '.join(e(by_cd[x['cd']]['p']['short']) for x in quiet)) if quiet else ''}</span></a>
+<span class="qsrc">{gr_link(q_url(d['slug']), 'GenRank.com 질문 원문')} · 측정 주 {e(snap['week_start'])}</span></li>""")
 
     body = f"""<header class="top">
 <p class="brand"><a href="{SITE}/">붐빔예보</a></p>
@@ -346,6 +354,7 @@ def build():
 {stale}
 {gap_sec}
 {hero}
+<p class="sub"><a class="btn" href="webcal://{SITE.split('://', 1)[1]}/feed.ics">주말 붐빔예보를 내 캘린더에 구독</a> <span class="muted">매주 금요일 저녁, 이번 주말 AI가 많이 보내는 곳과 덜 붐빌 곳이 캘린더에 들어옵니다.</span></p>
 <section id="mine" class="mine" hidden aria-labelledby="mine-h"><h2 id="mine-h">내 장소</h2><ul id="mine-list"></ul></section>
 <section aria-labelledby="ask-h"><h2 id="ask-h">AI에게 이렇게 물으면</h2>
 <ol class="qs-grid">{''.join(qcards)}</ol>
@@ -485,7 +494,7 @@ def build():
 
     # ── /gap/ : 서울 121곳 전체 표
     os.makedirs(os.path.join(DIST, 'gap'), exist_ok=True)
-    trs = ''.join(f'<tr><th scope="row">{gname(g)}<small> {e(g["area"]) if g["mapped"] else ""}</small></th><td>{g["votes"]}</td><td class="{LEVEL_CLASS.get(lvl_word(g["avg"]))}">{e(lvl_word(g["avg"]))} <small>{g["avg"]:.1f}</small></td><td>{g["n"]}</td></tr>'
+    trs = ''.join(f'<tr><th scope="row">{gname(g)}<small> {e(g["area"]) if g["mapped"] else ""}</small></th><td>{g["votes"]}{glink(g)}</td><td class="{LEVEL_CLASS.get(lvl_word(g["avg"]))}">{e(lvl_word(g["avg"]))} <small>{g["avg"]:.1f}</small></td><td>{g["n"]}</td></tr>'
                   for g in sorted(gap_rows, key=lambda g: (-g['votes'], -g['avg'])))
     body = f"""<header class="top"><p class="brand"><a href="{SITE}/">붐빔예보</a></p>
 <h1>AI가 말하는 서울, 사람이 몰리는 서울</h1>
@@ -499,6 +508,27 @@ def build():
     open(os.path.join(DIST, 'gap', 'index.html'), 'w', encoding='utf-8').write(
         page(f'AI가 말하는 서울 vs 사람이 몰리는 서울: {len(gap_rows)}곳 | 붐빔예보',
              f'AI 답 상위 10곳 평균 혼잡 {lvl_word(avg_top)}, AI가 말하지 않은 {len(ai_zero)}곳 평균 {lvl_word(avg_zero)}. 서울시 실시간 도시데이터와 GenRank.com.', '/gap/', body))
+
+    # ── 주말 붐빔예보 캘린더 구독(feed.ics): 매시간 다시 만들어 구독한 캘린더가 새 내용으로 바뀜
+    def ics_text(t):
+        return t.replace('\\', '\\\\').replace(',', '\\,').replace(';', '\\;').replace('\n', '\\n')
+    base = now_dt.date()
+    fri = base + dt.timedelta(days=(4 - base.weekday()) % 7)
+    go_list = ', '.join(r['p']['short'] for r in quick) or '지금 여유인 AI 추천 장소 없음'
+    avoid = ', '.join(g['name'] for g in sorted(ai_top, key=lambda g: -g['avg'])[:3])
+    unseen = ', '.join(g['name'] for g in busy_unseen[:3])
+    desc_txt = (f'AI가 많이 보내는데 붐비는 편: {avoid}\n지금 바로 가기 좋은 곳(AI 추천 + 여유): {go_list}\n'
+                f'사람은 몰리는데 AI는 말하지 않는 곳: {unseen}\n'
+                f'혼잡 {ci.get("data_time") or ""} 기준, AI 측정 주 {snap["week_start"]}. 출처: GenRank.com, 서울시 실시간 도시데이터\n{SITE}/')
+    events = []
+    for day, hh, title in [(fri, 19, '이번 주말 붐빔예보'), (fri + dt.timedelta(days=1), 9, '토요일 아침 붐빔예보'), (fri + dt.timedelta(days=2), 9, '일요일 아침 붐빔예보')]:
+        st = dt.datetime.combine(day, dt.time(hh, 0))
+        events += ['BEGIN:VEVENT', f'UID:bumbim-{day:%Y%m%d}-{hh}@wevva.github.io', f'DTSTAMP:{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%SZ}',
+                   f'DTSTART;TZID=Asia/Seoul:{st:%Y%m%dT%H%M%S}', f'DTEND;TZID=Asia/Seoul:{st + dt.timedelta(minutes=15):%Y%m%dT%H%M%S}',
+                   f'SUMMARY:{ics_text(title)}', f'DESCRIPTION:{ics_text(desc_txt)}', f'URL:{SITE}/', 'END:VEVENT']
+    open(os.path.join(DIST, 'feed.ics'), 'w', encoding='utf-8', newline='').write('\r\n'.join(
+        ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//bumbim//KO', 'X-WR-CALNAME:붐빔예보 주말', 'X-WR-TIMEZONE:Asia/Seoul',
+         'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H'] + events + ['END:VCALENDAR']) + '\r\n')
 
     # ── 공유 그림, sitemap, robots
     import og

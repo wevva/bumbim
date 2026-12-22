@@ -126,6 +126,9 @@ class BuildTest(unittest.TestCase):
         self.assertIn('지금 바로 가기 좋은 곳', idx)
         self.assertIn('AI가 말하는 곳, 사람이 몰리는 곳', idx)
         self.assertTrue(os.path.exists(os.path.join(dist, 'gap', 'index.html')))
+        feed = open(os.path.join(dist, 'feed.ics'), encoding='utf-8').read()
+        self.assertIn('BEGIN:VEVENT', feed)
+        self.assertIn('webcal://', idx)
         self.assertNotIn('class="warn"', idx)
 
     def test_no_forecast(self):
