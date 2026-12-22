@@ -153,3 +153,9 @@ select { font: inherit; padding: 7px; border: 1.5px solid var(--ink); background
 .gaptable th, .gaptable td { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; }
 .gaptable td.l0, .gaptable td.l1, .gaptable td.l2, .gaptable td.l3 { color: #fff; }
 .gaptable small { color: inherit; opacity: .8; }
+
+/* 첫 화면 맨 위 'AI가 만든 인파' 강조, 동선은 접어 둠 */
+main > .gap:first-of-type, .gap { border: 2px solid var(--ink); padding: 14px 16px; background: #fffdf7; }
+.gap h2 { margin-top: 0; padding-top: 0; border: 0; }
+.more { margin: 18px 0; }
+.more summary { cursor: pointer; font-weight: 700; padding: 8px 0; min-height: 40px; }

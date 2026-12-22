@@ -274,7 +274,7 @@ def build():
                        + f' <a href="{SITE}/q/{best_course_q["slug"]}/#c-h">코스 보기</a></p>')
     hero = (f'<section class="hero" aria-labelledby="hero-h"><h2 id="hero-h">지금 바로 가기 좋은 곳</h2>'
             + (f'<ol class="hero-list">{"".join(hero_items)}</ol>' if hero_items else '<p>AI가 많이 추천한 곳 가운데 지금 "여유"인 곳이 없습니다. 아래 질문에서 덜 붐비는 시각을 확인하세요.</p>')
-            + course_line + '</section>')
+            + '</section>')
 
 
     # ── AI가 말하는 곳 vs 사람이 몰리는 곳: 서울시 121곳 전부를 AI 답 건수와 실제 혼잡(누적 관측 평균)으로 견줌
@@ -339,11 +339,12 @@ def build():
 
     body = f"""<header class="top">
 <p class="brand"><a href="{SITE}/">붐빔예보</a></p>
-<h1>AI에게 물어본 서울 나들이, 그 답에 ‘지금’을 더했습니다</h1>
-<p class="lede">AI 서비스 6곳의 답은 일주일에 한 번 바뀌지만, 사람들은 지금 움직입니다. 질문을 고르면 AI가 답한 서울 명소가 지금 붐비는지, 몇 시에 가면 덜 붐비는지 서울시 실시간 혼잡도로 알려 드립니다.</p>
+<h1>AI가 다 같이 추천한 곳, 정말 사람이 몰릴까</h1>
+<p class="lede">AI 서비스 6곳이 서울 나들이 질문에 낸 답과, 서울시가 재는 121곳의 실제 혼잡을 매시간 맞대 봅니다. AI가 보내는 곳과 사람이 몰리는 곳이 얼마나 겹치는지, 그리고 지금 어디로 가야 덜 붐비는지.</p>
 </header>
 <main>
 {stale}
+{gap_sec}
 {hero}
 <section id="mine" class="mine" hidden aria-labelledby="mine-h"><h2 id="mine-h">내 장소</h2><ul id="mine-list"></ul></section>
 <section aria-labelledby="ask-h"><h2 id="ask-h">AI에게 이렇게 물으면</h2>
@@ -351,7 +352,6 @@ def build():
 <p class="note">질문 {len(qlist)}개 전체는 아래 장소 페이지마다 이어집니다. 질문과 AI 답변 원문: GenRank.com</p>
 </section>
 {insight}
-{gap_sec}
 <section aria-labelledby="all-h"><h2 id="all-h">서울 46곳 지금</h2>
 <form class="ctl" aria-label="보기 조건">
 <fieldset><legend>언제</legend><div class="seg" id="when"><button type="button" data-h="0" aria-pressed="true">지금</button></div></fieldset>
@@ -468,10 +468,10 @@ def build():
 <main>
 {stale}
 <p class="advice">{go}</p>
-{cblock}
 {heat}
 <h2>AI가 답한 곳 {len(d['list'])}곳</h2>
 <ol class="list">{''.join(lis_q) or '<li class="row">이 질문에 AI가 답한 서울 장소가 이번 주에는 없습니다.</li>'}</ol>
+{('<details class="more"><summary>덜 붐비는 순서로 세 곳 돌기(참고)</summary>' + cblock + '</details>') if cblock else ''}
 <p class="note">AI 수 = 이 질문에 그 장소를 답한 AI 서비스 수(최근 4주, 측정 주 {e(snap['week_start'])}). 질문과 AI별 답변 원문: {gr_link(q_url(d['slug']), 'GenRank.com 질문 페이지')}. 혼잡도 {e(ci.get('data_time') or '')} 기준.</p>
 <p class="back"><a href="{SITE}/">← 다른 질문 보기</a></p>
 </main>
