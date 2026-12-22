@@ -55,8 +55,8 @@ def main():
         snap()
         snap('.cal', 120)
         snap('#acts', 560)
-        pg.goto(SITE + '/p/POI008/', wait_until='load')
-        snap()
+        pg.click('#weeks')
+        snap('#fixed')
         # 못 찾았을 때
         pg.goto(SITE + '/', wait_until='networkidle')
         pg.fill('#txt', '제주 성산일출봉과 부산 해운대를 추천합니다.')
@@ -75,7 +75,7 @@ def main():
     at = rows[0][1]['at']
     md = ['# 휴대폰 화면에서 잰 값', '', '`python tests/phone_report.py`가 390×844 화면을 열어 잰 값입니다. 손으로 적은 숫자는 없습니다.', '',
           '![휴대폰 화면 여섯 장](screens.png)', '',
-          '윗줄: 도장이 찍힌 첫 화면, 30일 달력, 장소 목록과 이어서 할 일. 아랫줄: 장소 페이지, 장소를 못 찾았을 때, 자료를 받지 못했을 때.', '',
+          '윗줄: 도장이 찍힌 첫 화면, 30일 달력, 장소 목록과 이어서 할 일. 아랫줄: 지난주 답과 이번 주 답 견주기, 장소를 못 찾았을 때, 자료를 받지 못했을 때.', '',
           '## 첫 화면에서 나오는 순서', '', '| 무엇 | 위에서부터 |', '|---|---|']
     for k, nm in (('scene', '그날 몇 곳이 쉬는지'), ('told', 'GenRank.com 답에서 센 추천 수와 맞힌 수'), ('txt', '내 답 붙여넣기'), ('cal', '30일 달력'), ('fact', '4주치 답에서 찾은 사실')):
         md.append(f'| {nm} | {at[k]:,}px |')

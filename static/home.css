@@ -44,8 +44,8 @@
 @media (min-width: 900px) {
   .home { display: grid; grid-template-columns: 400px minmax(0, 1fr); column-gap: 56px; align-items: start; }
   .saved { grid-column: 1 / -1; }
-  #plan { grid-column: 1; grid-row: 2; border-bottom: 0; }
-  .scene, .res, .acts { grid-column: 2; }
-  .saved { grid-row: 1; } .scene { grid-row: 2; } .res { grid-row: 3; } .acts { grid-row: 4; } .fact { grid-column: 1; grid-row: 3 / span 2; margin-top: 20px; } .links { grid-column: 1 / -1; grid-row: 5; }
+  #plan { grid-column: 1; grid-row: 2 / span 2; border-bottom: 0; }
+  .scene, .fixed, .res, .acts, .again { grid-column: 2; }
+  .saved { grid-row: 1; } .fixed { grid-row: 2; } .scene { grid-row: 3; } .res { grid-row: 4; } .acts { grid-row: 5; } .again { grid-row: 6; } .fact { grid-column: 1; grid-row: 4 / span 3; margin-top: 20px; } .links { grid-column: 1 / -1; grid-row: 7; }
   .links { column-gap: 56px; }
 }

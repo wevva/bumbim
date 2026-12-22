@@ -85,6 +85,13 @@ def key(x):
     return x['week'], x['ai'], x['slug'], x['place']
 
 
+def next_week(r):
+    """쉬는 요일을 맞게 말하지 않고 추천한 곳을 같은 AI가 다음 주 같은 질문에 또 추천한 경우와, 그때는 맞게 말한 경우."""
+    weeks, lab = sorted({x['week'] for x in r}), {key(x): LABEL.get(key(x), 'none') for x in r}
+    nxt = [lab.get((weeks[weeks.index(k[0]) + 1], *k[1:])) for k, v in lab.items() if v != 'right' and k[0] != weeks[-1]]
+    return {'n': sum(v is not None for v in nxt), 'right': nxt.count('right')}
+
+
 def summary(r, n):
     new = [key(x) for x in r if x['near'] and key(x) not in LABEL]
     if new:
@@ -97,7 +104,7 @@ def summary(r, n):
     said = {'남산골한옥마을': '화요일에 쉰다고 함', '경복궁': '궁궐은 월요일에 쉬는 경우가 많다고 함'}
     weeks = sorted({x['week'] for x in r})
     return {
-        'n_answers': n, 'n_rec': t, 'right': right, 'wrong_n': len(wrong), 'vague': c['vague'], 'check': c['check'], 'none': c['none'], 'weeks': weeks,
+        'n_answers': n, 'again': next_week(r), 'n_rec': t, 'right': right, 'wrong_n': len(wrong), 'vague': c['vague'], 'check': c['check'], 'none': c['none'], 'weeks': weeks,
         'line': f'{int(weeks[0][5:7])}월 {int(weeks[0][8:])}일부터 {len(weeks)}주 동안 나온 답 {n:,}건에서 요일을 정해 쉬는 서울 장소를 {t}번 추천했고, 쉬는 요일을 맞게 말한 것은 {right}번입니다.',
         'method': f'GenRank.com이 AI 6곳에 물은 서울 나들이 질문의 답 원문 {n:,}건({weeks[0]}부터 {weeks[-1]}까지 측정 주 {len(weeks)}번)을 받았습니다. 정해진 요일에 쉬는 서울 장소를 추천한 경우는 {t}번입니다. '
                   '쉬는 날을 말한 것 같은 문장은 앞뒤를 읽고 공식 안내와 맞췄습니다. 판정은 Claude Code가 했고 목록은 저장소 data/answer_labels.json에 있습니다.',
@@ -121,4 +128,4 @@ if __name__ == '__main__':
     bp = by_place(r)
     with open(os.path.join(fetch.DATA, 'place_answers.json'), 'w', encoding='utf-8') as fh:
         json.dump(bp, fh, ensure_ascii=False, indent=1)
-    print({k: v for k, v in out.items() if isinstance(v, int)}, '장소', len(bp['places']))
+    print({k: v for k, v in out.items() if isinstance(v, int)}, '다음 주', out['again'], '장소', len(bp['places']))

@@ -1,5 +1,9 @@
 {
  "n_answers": 1259,
+ "again": {
+  "n": 126,
+  "right": 7
+ },
  "n_rec": 315,
  "right": 20,
  "wrong_n": 4,

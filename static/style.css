@@ -51,6 +51,8 @@ textarea {
 #plan .note { margin: 0; }
 .res { scroll-margin-top: 12px; }
 .res h2 { font-size: 18px; line-height: 1.4; margin: 14px 0 8px; }
+.mv { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; margin: 12px 0 8px; }
+.mv h2 { margin: 0; } .mv .btn { margin: 0; padding: 8px 10px; }
 .plan { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--ink); }
 .plan li { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .plan p { margin: 0; grid-column: 1; line-height: 1.5; }
@@ -58,7 +60,7 @@ textarea {
 .pn a { text-decoration: none; }
 .pn a:hover { text-decoration: underline; }
 .pd { font-size: 13px; color: var(--soft); }
-.pc { font-size: 13px; font-variant-numeric: tabular-nums; }
+.pc { color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .plan .btn { grid-column: 2; grid-row: 1 / span 4; }
 .pm { font-size: 13.5px; letter-spacing: -.01em; }
 .tag { display: inline-block; font-size: 13px; font-weight: 700; }
@@ -66,11 +68,23 @@ textarea {
 .tag.open { color: var(--ink); }
 .tag.unk { color: var(--soft); font-weight: 400; }
 .res .note { margin: 8px 0 0; }
-.acts { margin: 10px 0 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-.acts .btn { grid-column: span 2; margin: 0; padding: 8px 2px; font-size: 14px; text-align: center; }
-.acts .btn:nth-child(n+4) { grid-column: span 3; }
+.acts { margin: 10px 0 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.acts .btn { margin: 0; padding: 8px 0; font-size: 13px; letter-spacing: -.02em; text-align: center; }
 .acts .note { grid-column: 1 / -1; margin: 0; }
 .acts[hidden] { display: none; }
+/* 되묻기 → 새 답 견주기 */
+.again { margin: 14px 0 0; padding-top: 12px; border-top: 2px solid var(--ink); }
+.again h2, .fixed h2 { margin: 0 0 4px; font-size: 21px; }
+.again p { margin: 0 0 8px; line-height: 1.5; } .again p b { color: var(--l3); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .two .btn { margin: 0; padding: 8px 2px; text-align: center; }
+.again .note { margin: 8px 0 0; }
+.txtbtn { font: inherit; font-size: 14px; color: var(--ink); background: none; border: 0; padding: 8px 0; min-height: 40px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.fixed { margin: 14px 0 0; padding: 0 0 14px; border-bottom: 2px solid var(--ink); scroll-margin-top: 12px; }
+.fixed p { margin: 0; line-height: 1.5; } .fixed .btn { margin: 10px 0 0; }
+.fixed ul { list-style: none; margin: 8px 0; padding: 0; border-top: 1px solid var(--ink); }
+.fixed li { padding: 7px 0; border-bottom: 1px solid var(--line); } .fixed li b { font-size: 17px; margin-right: 8px; }
+.fixed .bad { color: var(--l3); font-weight: 700; }
+.fixed small { display: block; font-size: 13px; color: var(--soft); }
 .fact { margin: 14px 0 0; padding-top: 12px; border-top: 2px solid var(--ink); }
 .fact h2 { margin: 0 0 6px; font-size: 21px; }
 .fact .big { font-size: 16px; margin: 0 0 6px; }

@@ -146,7 +146,7 @@ def footer(snap):
 <p>출처: <a href="{GR_WEB}" rel="noopener">GenRank.com</a> (AI 추천 <a href="{GR_WEB}/c/places-cultural" rel="noopener">박물관·문화 명소</a>·<a href="{GR_WEB}/c/places-travel-attractions" rel="noopener">관광 명소</a>, 측정 주 {e(snap["week_start"])}) · 서울특별시 실시간 도시데이터(혼잡도, {e(ci.get("data_time") or "")} 기준) · 한국관광공사 관광지 집중률 방문자 추이 예측(30일, 공공데이터포털) · 만든 사람 <a href="https://github.com/wevva/bumbim">github.com/wevva/bumbim</a></p>
 <details><summary>숫자의 뜻</summary>
 <p>"AI 추천"은 AI 서비스 6곳(ChatGPT, 네이버 AI 브리핑, 네이버 AI탭, Claude, Gemini, 구글 AI 개요)에 같은 질문을 했을 때 이 장소를 말한 곳의 수입니다. 장소의 품질이나 방문객 순위가 아닙니다.</p>
-<p>혼잡도는 서울시가 휴대전화 기지국 등으로 추정한 값이고, 집중률은 한국관광공사가 이동통신 방문자 데이터로 예측한 값입니다(높을수록 몰림).</p></details>
+<p>혼잡도는 서울시가 휴대전화 기지국 등으로 추정한 값이고, 집중률은 한국관광공사가 이동통신 방문자 데이터로 예측한 값입니다(높을수록 몰림). 집중률은 같은 곳의 날짜끼리만 견줍니다.</p></details>
 </footer>'''
 
 
@@ -400,11 +400,12 @@ def build():
     json.dump(pdata, open(os.path.join(DIST, 'plan.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
     examples = json.load(open(os.path.join(HERE, 'data', 'examples.json'), encoding='utf-8'))
     ans = json.load(open(os.path.join(HERE, 'data', 'answers_closed.json'), encoding='utf-8'))
+    again = json.load(open(os.path.join(HERE, 'data', 'again.json'), encoding='utf-8'))
     kfind = home.closed_finding(kall)
     warn = '' if gi.get('ok', True) else f'<p class="warn" role="status">GenRank.com API가 응답하지 않아 측정 주 {e(snap["week_start"])}에 받아 둔 AI 답으로 보여 줍니다.</p>'
     if not kall:
         warn += '<p class="warn" role="status">한국관광공사 예보를 받지 못했습니다. 휴관일은 그대로 확인할 수 있고 덜 몰리는 날은 보여 주지 못합니다.</p>'
-    body = home.render(SITE, snap, pdata, examples, ans, kfind, len(qlist), warn, LOAD_JS) + footer(snap)
+    body = home.render(SITE, snap, pdata, examples, ans, kfind, len(qlist), warn, LOAD_JS, again) + footer(snap)
     first_css = open(os.path.join(HERE, 'static', 'home.css'), encoding='utf-8').read()   # 도장·달력 스타일은 HTML 안에 넣어 먼저 그린다
     open(os.path.join(DIST, 'index.html'), 'w', encoding='utf-8').write(
         page('AI가 추천한 서울, 그날 문 여나요? | 붐빔예보',

@@ -86,6 +86,22 @@ class FindTest(unittest.TestCase):
         self.assertIn('DTEND;VALUE=DATE:20270101', js['ics'])
         self.assertIn('SUMMARY:가\\, 나\\;', js['ics'])
 
+    def test_reads_new_answer(self):
+        """새 답에서 날짜와 쉬는 요일을 읽는 규칙."""
+        code = ("const p=require(process.argv[1]),i=JSON.parse(require('fs').readFileSync(process.argv[2],'utf8'));"
+                "console.log(JSON.stringify({said:i.said.map(t=>p.saidDays(t,p.spans(t,i.d.places))),day:i.day.map(t=>p.findDay(t,i.days,'2027-01-10'))}))")
+        said = ['경복궁·창덕궁(월요일 휴궁)', '창덕궁 운영: 화~일 9:00~18:00', '종묘는 정기휴무 매주 화요일. 리움미술관은 월요일 휴관 없이 엽니다', '덕수궁 이야기. 나중에 표: 덕수궁 | 쉬는 날 | 월요일']
+        day = ['1월 3일(일)에 가세요. 1월 1일 휴관', '1월 3일이나 1월 9일', '2027-01-09에 갑니다', '1/3 비율로 섞기', '1월 3일보다 1월 10일이 낫습니다', '날짜 없음']
+        days = [(D(2026, 12, 23) + dt.timedelta(days=n)).isoformat() for n in range(30)]
+        with tempfile.TemporaryDirectory() as t:
+            f = os.path.join(t, 'i.json')
+            json.dump({'d': data(), 'said': said, 'day': day, 'days': days}, open(f, 'w', encoding='utf-8'))
+            r = subprocess.run(['node', '-e', code, os.path.join(APP, 'static', 'plan.js'), f], capture_output=True, encoding='utf-8')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        js = json.loads(r.stdout)
+        self.assertEqual(js['said'], [{'경복궁': [], '창덕궁': [0]}, {'창덕궁': [0]}, {'종묘': [1], '리움미술관': []}, {'덕수궁': [0]}])
+        self.assertEqual(js['day'], ['2027-01-03', '2027-01-10', '2027-01-09', '2027-01-10', '2027-01-10', '2027-01-10'])
+
     def test_missing_forecast_keeps_closed_days(self):
         snap = json.load(open(os.path.join(APP, 'data', 'snapshot.json'), encoding='utf-8'))
         d = home.plan_data({}, snap, D(2026, 12, 28), 'http://x')
@@ -308,6 +324,45 @@ class BrowserTest(unittest.TestCase):
         p3.goto(self.site + '/'); p3.wait_for_selector('#net:not([hidden])', timeout=6000)
         self.assertIn('느려', p3.inner_text('#net'))
         held[0].continue_(); p3.wait_for_selector('#net', state='hidden')
+
+    def test_ask_again_and_compare(self):
+        """되묻기 → 새 답 붙여넣기 → 고친 곳과 또 틀린 곳. 창을 닫았다 열어도 이어지고 붙여 넣은 글은 저장하지 않는다."""
+        self.ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
+        d = json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8')); c = next(p for p in d['places'] if p['n'] == '창덕궁')['c']
+        k = next(n for n, x in enumerate(c) if x == 1 and n > 1)
+        clip = lambda t: self.pg.evaluate('t => navigator.clipboard.writeText(t)', t)
+        clip('아무 답'); self.pg.click('#newans')
+        self.pg.wait_for_selector('#asked:not([hidden])')
+        self.assertIn('먼저', self.pg.inner_text('#asked'))
+        self.pg.fill('#day', d['days'][k]); self.paste('비밀메모 창덕궁과 덕수궁'); self.pg.click('#ask')
+        self.pg.wait_for_function("localStorage.getItem('bumbim.ask')")
+        self.assertNotIn('비밀메모', self.pg.evaluate('JSON.stringify(localStorage)'))
+        self.pg.click('#newans'); self.pg.wait_for_function("document.getElementById('asked').textContent.includes('아직 복사돼')")
+        self.pg.reload(wait_until='networkidle')
+        self.assertIn('창덕궁, 덕수궁', self.pg.inner_text('#saved'))
+        y, m, day = map(int, d['days'][k].split('-'))
+        clip(f'{m}월 {day}일 일정: <b>창덕궁</b>(매주 화요일 휴궁), 성수동'); self.pg.click('#saved button >> nth=0')
+        self.pg.wait_for_selector('#fixed:not([hidden])')
+        t = self.pg.inner_text('#fixed'); n = len(self.reqs)
+        for x in ('AI가 덜 고쳤습니다', '2곳에서 1곳', '또 쉬는 날', '화요일에 쉰다고 적음', '틀리게 적은 곳: 창덕궁', '답에서 뺌'):
+            self.assertIn(x, t)
+        self.pg.click('#fixed button'); self.pg.wait_for_timeout(100)
+        clip('덕수궁 돌담길과 성수동'); self.pg.click('#newans')
+        self.pg.wait_for_function("document.getElementById('fixed').textContent.includes('2 → 1 → 0')")
+        self.assertIn('AI가 고쳤습니다', self.pg.inner_text('#fixed'))
+        self.pg.click('[data-ex="0"]')
+        self.assertFalse(self.pg.is_visible('#fixed'))
+        self.assertEqual((self.errs, self.reqs[n:]), ([], []))
+
+    def test_two_weeks_of_real_answers(self):
+        a = json.load(open(os.path.join(APP, 'data', 'again.json'), encoding='utf-8'))
+        d = json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8'))
+        i = d['days'].index(self.pg.input_value('#day')); by = {p['n']: p for p in d['places']}
+        shut = [sum(by[x['name']]['c'][i] == 1 for x in visit.find(a[k]['text'])) for k in ('old', 'new')]
+        self.pg.click('#weeks')
+        self.assertIn('지난주 %d곳, 이번 주 %d곳이 쉽니다' % tuple(shut), self.pg.inner_text('#fixed'))
+        self.assertIn(a['old']['week'], self.pg.inner_text('#fixed'))
+        self.assertIn(a['slug'], self.pg.get_attribute('#exnote a', 'href'))
 
     def test_no_errors(self):
         self.pg.click('[data-ex="2"]')
