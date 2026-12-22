@@ -113,3 +113,32 @@ select { font: inherit; padding: 7px; border: 1.5px solid var(--ink); background
 .mine ul { list-style: none; padding: 0; margin: 0; }
 .mine li { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .mine .chg { font-size: 14px; color: var(--soft); margin-left: 6px; }
+
+/* 지금 바로 */
+.hero { margin-top: 18px; padding: 14px 16px; border: 2px solid var(--ink); background: #fffdf7; }
+.hero h2 { margin: 0 0 8px; padding: 0; border: 0; font-size: 17px; }
+.hero-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.hero-list a { display: block; text-decoration: none; }
+.hero-list b { font-size: 20px; margin-right: 6px; }
+.hero-list small { display: block; color: var(--soft); font-size: 13px; }
+.hero-course { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-weight: 600; }
+@media (min-width: 760px) { .hero-list { grid-template-columns: repeat(3, 1fr); } }
+
+/* 붐빔 시간표 */
+.heatwrap { overflow-x: auto; margin: 14px 0; -webkit-overflow-scrolling: touch; }
+.heat { border-collapse: separate; border-spacing: 2px; font-size: 12px; min-width: 100%; }
+.heat caption { text-align: left; font-weight: 700; font-size: 14px; padding-bottom: 6px; }
+.heat th { font-weight: 600; text-align: left; white-space: nowrap; padding: 2px 6px 2px 0; }
+.heat thead th { text-align: center; color: var(--soft); }
+.heat td { min-width: 30px; height: 28px; text-align: center; color: #fff; }
+.heat td span { font-size: 11px; }
+
+/* 동선 */
+.course { margin: 18px 0; padding: 14px 16px; border-left: 4px solid var(--ink); background: #fffdf7; }
+.course h2 { margin-top: 0; border: 0; padding-top: 0; }
+.steps { list-style: none; margin: 8px 0; padding: 0; }
+.steps li { padding: 6px 0; font-size: 18px; }
+.steps time { font-weight: 800; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.steps .mv { display: block; font-size: 12px; color: var(--soft); }
+.cmp { font-size: 15px; }
+.cmp b { color: var(--l0); }

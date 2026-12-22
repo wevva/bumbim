@@ -8,9 +8,11 @@ import os
 import shutil
 import sys
 
+import course as course_mod
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(HERE, 'data')
-DIST = os.path.join(HERE, 'dist')
+DATA = os.environ.get('BUMBIM_DATA', os.path.join(HERE, 'data'))
+DIST = os.environ.get('BUMBIM_DIST', os.path.join(HERE, 'dist'))
 SITE = os.environ.get('SITE_URL', 'https://wevva.github.io/bumbim').rstrip('/')
 GR_WEB = 'https://www.genrank.com/ko-kr'
 LEVELS = ['여유', '보통', '약간 붐빔', '붐빔']
@@ -96,9 +98,62 @@ def footer(snap):
 </footer>'''
 
 
+
+def heat_table(cds, by_cd, caption):
+    """붐빔 시간표: 장소(행) × 앞으로 12시간(열). 여러 곳을 한눈에 견준다."""
+    hours = []
+    for cd in cds:
+        for f in by_cd[cd]['c'].get('forecast', []):
+            if f['time'] not in hours:
+                hours.append(f['time'])
+    hours = sorted(hours)[:12]
+    if not hours:
+        return ''
+    head = ''.join(f'<th scope="col">{e(h[11:13])}시</th>' for h in hours)
+    trs = []
+    for cd in cds:
+        fc = {f['time']: f['level'] for f in by_cd[cd]['c'].get('forecast', [])}
+        cells = ''.join(f'<td class="{LEVEL_CLASS.get(fc.get(h), "lx")}" title="{e(fc.get(h) or "예보 없음")}"><span>{e((fc.get(h) or "-")[:2])}</span></td>' for h in hours)
+        trs.append(f'<tr><th scope="row"><a href="{SITE}/p/{cd}/">{e(by_cd[cd]["p"]["short"])}</a></th>{cells}</tr>')
+    return f"""<div class="heatwrap"><table class="heat"><caption>{e(caption)}</caption>
+<thead><tr><th scope="col">장소</th>{head}</tr></thead><tbody>{''.join(trs)}</tbody></table></div>"""
+
+
+def course_html(plan_r, by_cd, qtext, slug):
+    """덜 붐비는 동선 블록 + 코스 전체 캘린더(알림 포함)용 데이터."""
+    if not plan_r:
+        return ('<section class="course" aria-labelledby="c-h"><h2 id="c-h">덜 붐비는 동선</h2>'
+                '<p class="note">서울시 12시간 혼잡 예보가 들어오면 이 질문의 AI 답으로 덜 붐비는 순서와 시각을 짜 드립니다. 지금은 예보가 없습니다.</p></section>')
+    b, nv = plan_r['best'], plan_r['naive']
+    steps = []
+    for i, st in enumerate(b['stops']):
+        mv = f'<span class="mv">이동 약 {st["move_min"]}분</span>' if i else ''
+        steps.append(f'<li>{mv}<time>{st["arrive"]:%H:%M}</time> <a href="{SITE}/p/{st["cd"]}/">{e(by_cd[st["cd"]]["p"]["short"])}</a> {crowd_chip(st["level"])}</li>')
+    cmp = ''
+    if nv:
+        nv_txt = ' → '.join(f'{st["arrive"]:%H:%M} {by_cd[st["cd"]]["p"]["short"]}({st["level"]})' for st in nv['stops'])
+        if plan_r['saved'] and plan_r['saved'] > 0:
+            cmp = f'<p class="cmp">AI가 많이 말한 순서대로 지금 출발하면: {e(nv_txt)}. 순서와 시각만 바꿔 <b>붐빔 {plan_r["saved"]}단계</b>를 줄였습니다.</p>'
+        else:
+            cmp = f'<p class="cmp">AI가 많이 말한 순서대로 지금 출발해도 이미 가장 덜 붐빕니다: {e(nv_txt)}.</p>'
+    data = json.dumps({'title': qtext, 'stops': [{'name': by_cd[st['cd']]['p']['short'], 't': st['arrive'].strftime('%Y-%m-%d %H:%M')} for st in b['stops']]}, ensure_ascii=False)
+    return f"""<section class="course" aria-labelledby="c-h"><h2 id="c-h">덜 붐비는 동선</h2>
+<p>AI가 이 질문에 답한 곳 중 세 곳을, 서울시 12시간 예보로 덜 붐비는 순서와 시각에 맞췄습니다.</p>
+<ol class="steps">{''.join(steps)}</ol>
+{cmp}
+<p><button class="btn" type="button" id="course-ics" data-course='{e(data)}'>코스를 캘린더에 담기(출발 30분 전 알림)</button> <button class="btn" type="button" id="share">친구에게 보내기</button></p>
+<p class="note">이동 시간은 직선거리로 잡은 추정(시속 15km + 환승 10분)입니다. 머무는 시간은 곳마다 90분.</p>
+</section>"""
+
+
+def jsonld(obj):
+    return '<script type="application/ld+json">' + json.dumps(obj, ensure_ascii=False).replace('</', '<\\/') + '</script>'
+
+
 def build():
     places = json.load(open(os.path.join(DATA, 'places.json'), encoding='utf-8'))['places']
     snap = json.load(open(os.path.join(DATA, 'snapshot.json'), encoding='utf-8'))
+    now_dt = dt.datetime.strptime((snap.get('crowd_info', {}).get('data_time') or snap.get('built_at'))[:16], '%Y-%m-%d %H:%M')
     rows = []
     for p in places:
         g = snap['genrank'].get(p['cd'], {'entities': [], 'surfaces': [], 'ai_score': 0})
@@ -155,6 +210,11 @@ def build():
         d['known'] = len(known)
     qlist = sorted(questions.values(), key=lambda d: -len(d['list']))
     featured = [d for d in qlist if len(d['list']) >= 3][:12]
+    for d in qlist:  # 질문마다 덜 붐비는 동선 미리 계산(첫 화면에서도 씀)
+        cds_q = [x['cd'] for x in d['list']]
+        d['plan'] = course_mod.plan(cds_q, {cd: (by_cd[cd]['p']['lat'], by_cd[cd]['p']['lng']) for cd in cds_q},
+                                    {cd: [(f['time'], f['level']) for f in by_cd[cd]['c'].get('forecast', [])] for cd in cds_q},
+                                    now_dt) if len(cds_q) >= 3 else None
 
     # ── 이번 주 발견: AI의 답이 몇 곳에 몰려 있나 (질문×AI 서비스 답 건수)
     votes = {}
@@ -190,6 +250,32 @@ def build():
 {f'<span class="src">AI가 말한 이름: {gr_link(ent_url(top_e["slug"]), top_e["name"])} · {gr_link("/c/" + top_e["best_cat"], CAT_NAME.get(top_e["best_cat"], ""))} {top_e["rank"]}위</span>' if top_e else ''}
 </li>''')
 
+    # ── 첫 화면 맨 위: 지금 바로 할 일(AI 5곳 이상 추천 + 지금 여유) 와 오늘의 동선
+    quick = [r for r in rows if r['n'] >= 5 and r['c'].get('level') == '여유'][:3]
+    def why(cd):
+        best_q = None
+        for d in qlist:
+            for x in d['list']:
+                if x['cd'] == cd and (best_q is None or x['k'] > best_q[1]):
+                    best_q = (d, x['k'])
+        return best_q
+    hero_items = []
+    for r in quick:
+        w = why(r['p']['cd'])
+        hero_items.append(f'<li><a href="{SITE}/p/{r["p"]["cd"]}/"><b>{e(r["p"]["short"])}</b> {crowd_chip(r["c"].get("level"))}'
+                          + (f'<small>AI {w[1]}곳이 “{e(w[0]["text"])}”에 답한 곳</small>' if w else '') + '</a></li>')
+    best_course_q = next((d for d in featured if d.get('plan') and (d['plan'].get('saved') or 0) > 0), None) or \
+        next((d for d in featured if d.get('plan')), None)
+    course_line = ''
+    if best_course_q:
+        b = best_course_q['plan']['best']
+        course_line = (f'<p class="hero-course">오늘의 동선 · “{e(best_course_q["text"])}”: '
+                       + ' → '.join(f'{st["arrive"]:%H:%M} {e(by_cd[st["cd"]]["p"]["short"])}' for st in b['stops'])
+                       + f' <a href="{SITE}/q/{best_course_q["slug"]}/#c-h">코스 보기</a></p>')
+    hero = (f'<section class="hero" aria-labelledby="hero-h"><h2 id="hero-h">지금 바로 가기 좋은 곳</h2>'
+            + (f'<ol class="hero-list">{"".join(hero_items)}</ol>' if hero_items else '<p>AI가 많이 추천한 곳 가운데 지금 "여유"인 곳이 없습니다. 아래 질문에서 덜 붐비는 시각을 확인하세요.</p>')
+            + course_line + '</section>')
+
     def plink(cd):
         return f'<a href="{SITE}/p/{cd}/">{e(by_cd[cd]["p"]["short"])}</a>'
 
@@ -217,6 +303,7 @@ def build():
 </header>
 <main>
 {stale}
+{hero}
 <section id="mine" class="mine" hidden aria-labelledby="mine-h"><h2 id="mine-h">내 장소</h2><ul id="mine-list"></ul></section>
 <section aria-labelledby="ask-h"><h2 id="ask-h">AI에게 이렇게 물으면</h2>
 <ol class="qs-grid">{''.join(qcards)}</ol>
@@ -231,7 +318,9 @@ def build():
 <fieldset><legend>순서</legend><div class="seg" id="sort">
 <button type="button" data-s="ai" aria-pressed="true">AI 추천 많은 순</button><button type="button" data-s="quiet" aria-pressed="false">덜 붐비는 순</button></div></fieldset>
 </form>
+<p><button class="btn" type="button" id="play">앞으로 6시간 재생</button></p>
 <div id="map" class="map" role="img" aria-label="서울 지도에 장소별 혼잡도 표시"></div>
+<p id="empty" class="note" hidden>고른 조건에 맞는 장소가 없습니다. '어디'를 '전체'로 바꿔 보세요.</p>
 <ol class="list" id="list">
 {''.join(lis)}
 </ol>
@@ -239,12 +328,10 @@ def build():
 </main>
 {footer(snap)}
 <script>window.BUMBIM={json.dumps({'rows': data_for_js, 'site': SITE, 'week': snap['week_start'], 'crowdTime': ci.get('data_time')}, ensure_ascii=False)};</script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="{SITE}/app.js"></script>"""
+<script src="{SITE}/app.js" defer></script>"""
     desc = f'AI 6곳이 추천하는 서울 명소 46곳의 실시간 혼잡도와 12시간 혼잡 예보. {ci.get("data_time") or ""} 기준.'
     open(os.path.join(DIST, 'index.html'), 'w', encoding='utf-8').write(
-        page('붐빔예보 — AI가 추천한 서울 명소, 지금 붐빌까', desc, '/', body))
+        page(f'AI가 다 같이 추천한 서울 명소, 지금 {sum(1 for r in rows if lvl_idx(r["c"].get("level")) >= 2)}곳 붐빔 | 붐빔예보', desc, '/', body))
 
     # ── 장소별 페이지
     for r in rows:
@@ -296,7 +383,8 @@ def build():
 <p class="back"><a href="{SITE}/">← 서울 46곳 전체 보기</a></p>
 </main>
 {footer(snap)}
-<script src="{SITE}/app.js"></script>'''
+{jsonld({'@context': 'https://schema.org', '@type': 'TouristAttraction', 'name': p['short'], 'url': SITE + '/p/' + p['cd'] + '/', 'geo': {'@type': 'GeoCoordinates', 'latitude': p['lat'], 'longitude': p['lng']}, 'containedInPlace': {'@type': 'City', 'name': '서울'}})}
+<script src="{SITE}/app.js" defer></script>'''
         desc = (f'{p["short"]} 지금 {c.get("level") or "정보 없음"}. AI 6곳 중 {r["n"]}곳이 추천. '
                 + (f'{bt["time"][11:16]}에 가면 {bt["level"]} 예보.' if bt else '앞으로 12시간 혼잡 예보.'))
         open(os.path.join(DIST, 'p', p['cd'], 'index.html'), 'w', encoding='utf-8').write(
@@ -325,6 +413,10 @@ def build():
             go = '지금 "여유"인 곳이 없습니다. 장소를 눌러 덜 붐비는 시각을 확인하세요.'
         first = d['list'][0]
         first_lv = by_cd[first['cd']]['c'].get('level') or '정보 없음'
+        cds_q = [x['cd'] for x in d['list']]
+        pr = d['plan']
+        cblock = course_html(pr, by_cd, d['text'], d['slug']) if len(cds_q) >= 3 else ''
+        heat = heat_table(cds_q[:10], by_cd, f'붐빔 시간표: AI 답 상위 {min(10, len(cds_q))}곳의 앞으로 12시간')
         body = f"""<header class="top">
 <p class="brand"><a href="{SITE}/">붐빔예보</a></p>
 <p class="ask">AI에게 물었습니다</p>
@@ -334,19 +426,25 @@ def build():
 <main>
 {stale}
 <p class="advice">{go}</p>
-<ol class="list">{''.join(lis_q)}</ol>
+{cblock}
+{heat}
+<h2>AI가 답한 곳 {len(d['list'])}곳</h2>
+<ol class="list">{''.join(lis_q) or '<li class="row">이 질문에 AI가 답한 서울 장소가 이번 주에는 없습니다.</li>'}</ol>
 <p class="note">AI 수 = 이 질문에 그 장소를 답한 AI 서비스 수(최근 4주, 측정 주 {e(snap['week_start'])}). 질문과 AI별 답변 원문: {gr_link(q_url(d['slug']), 'GenRank.com 질문 페이지')}. 혼잡도 {e(ci.get('data_time') or '')} 기준.</p>
 <p class="back"><a href="{SITE}/">← 다른 질문 보기</a></p>
 </main>
-{footer(snap)}"""
+{footer(snap)}
+{jsonld({'@context': 'https://schema.org', '@type': 'ItemList', 'name': 'AI에게 “' + d['text'] + '”라고 물었을 때 답한 서울 장소', 'itemListElement': [{'@type': 'ListItem', 'position': i, 'item': {'@type': 'TouristAttraction', 'name': by_cd[x['cd']]['p']['short'], 'url': SITE + '/p/' + x['cd'] + '/', 'geo': {'@type': 'GeoCoordinates', 'latitude': by_cd[x['cd']]['p']['lat'], 'longitude': by_cd[x['cd']]['p']['lng']}}} for i, x in enumerate(d['list'], 1)]})}
+<script src="{SITE}/app.js" defer></script>"""
         desc = f'AI에게 “{d["text"]}”라고 물으면 나오는 서울 {len(d["list"])}곳, 지금 {busy_n}곳이 붐빔 이상. 실시간 혼잡도와 덜 붐비는 시각.'
         open(os.path.join(DIST, 'q', d['slug'], 'index.html'), 'w', encoding='utf-8').write(
-            page(f'“{d["text"]}” AI 답, 지금 붐빌까 | 붐빔예보', desc, f'/q/{d["slug"]}/', body,
-                 og=f'og/{first["cd"]}.png'))
+            page(f'“{d["text"]}” AI가 답한 서울 {len(d["list"])}곳, 지금 {busy_n}곳 붐빔 | 붐빔예보', desc, f'/q/{d["slug"]}/', body,
+                 og=f'og/q-{d["slug"]}.png'))
 
     # ── 공유 그림, sitemap, robots
     import og
     og.make_all(rows, snap, os.path.join(DIST, 'og'))
+    og.question_cards(qlist, by_cd, snap, os.path.join(DIST, 'og'))
     now = dt.datetime.now().strftime('%Y-%m-%d')
     urls = [SITE + '/'] + [f'{SITE}/p/{r["p"]["cd"]}/' for r in rows] + [f'{SITE}/q/{d["slug"]}/' for d in qlist]
     open(os.path.join(DIST, 'sitemap.xml'), 'w', encoding='utf-8').write(

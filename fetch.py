@@ -29,6 +29,24 @@ SURFACES = {
 }
 CATEGORIES = ['places-travel-attractions', 'places-shopping', 'places-cultural', 'places-travel-mountains']
 LEVELS = ['여유', '보통', '약간 붐빔', '붐빔']
+BACKOFF = [1, 1.5, 2.5, 4]  # 429·5xx·시간 초과 때 쉬는 초(체크리스트 규칙)
+# 장애 주입: FAULT="genrank=500,seoul=timeout" 처럼 주면 그 API가 실패한 것처럼 동작(시험용)
+FAULT = dict(x.split('=', 1) for x in os.environ.get('FAULT', '').split(',') if '=' in x)
+LOG = []
+
+
+def log(msg):
+    line = f'{dt.datetime.now(KST):%H:%M:%S.%f}'[:-3] + ' ' + msg
+    LOG.append(line)
+    print(line, file=sys.stderr)
+
+
+def fault(name):
+    kind = FAULT.get(name)
+    if kind == 'timeout':
+        raise TimeoutError('장애 주입: ' + name)
+    if kind and kind.isdigit():
+        raise urllib.error.HTTPError('fault://' + name, int(kind), '장애 주입', {}, None)
 
 
 def env(name):
@@ -59,18 +77,26 @@ def gr_get(path, week_dir, **params):
         return json.load(open(fn, encoding='utf-8'))
     req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + env('GENRANK_API_KEY'),
                                                'User-Agent': 'bumbim-build'})
-    for attempt in range(4):
+    for attempt, wait in enumerate(BACKOFF):
+        t0 = time.time()
         try:
+            fault('genrank')
             with urllib.request.urlopen(req, timeout=30) as r:
                 data = json.load(r)
             json.dump(data, open(fn, 'w', encoding='utf-8'), ensure_ascii=False)
+            log(f'GenRank {path} {int((time.time() - t0) * 1000)}ms')
             time.sleep(2.1)  # 분당 30건 아래
             return data
         except urllib.error.HTTPError as e:
-            if e.code in (429, 503):
-                time.sleep(min(int(e.headers.get('Retry-After', '20')), 60))
+            if e.code == 429 or e.code >= 500:
+                ra = e.headers.get('Retry-After') if e.headers else None
+                log(f'GenRank {path} {e.code}, {ra or wait}초 쉼 ({attempt + 1}/{len(BACKOFF)})')
+                time.sleep(min(float(ra), 60) if ra and ra.isdigit() else wait)
                 continue
             raise
+        except (TimeoutError, urllib.error.URLError) as e:
+            log(f'GenRank {path} {type(e).__name__}, {wait}초 쉼 ({attempt + 1}/{len(BACKOFF)})')
+            time.sleep(wait)
     raise RuntimeError('GenRank 응답 없음: ' + path)
 
 
@@ -134,6 +160,7 @@ def fetch_crowd(places):
             break
         url = f'http://openapi.seoul.go.kr:8088/{key}/json/citydata_ppltn/1/5/{p["cd"]}'
         try:
+            fault('seoul')
             with urllib.request.urlopen(url, timeout=8) as r:
                 rows = json.load(r).get('SeoulRtd.citydata_ppltn') or []
             if not rows:
@@ -156,6 +183,24 @@ def fetch_crowd(places):
 
 
 def main():
+    lock = os.path.join(HERE, '.cache', 'fetch.lock')
+    os.makedirs(os.path.dirname(lock), exist_ok=True)
+    if os.path.exists(lock) and time.time() - os.path.getmtime(lock) < 1800:
+        print('다른 받기 작업이 돌고 있어 이번에는 건너뜀', file=sys.stderr)
+        return
+    open(lock, 'w').close()
+    t_all = time.time()
+    try:
+        _main()
+    finally:
+        os.remove(lock)
+        log(f'전체 {int(time.time() - t_all)}초')
+        os.makedirs(os.path.join(HERE, '.cache', 'logs'), exist_ok=True)
+        with open(os.path.join(HERE, '.cache', 'logs', f'fetch_{dt.datetime.now(KST):%Y%m%d}.log'), 'a', encoding='utf-8') as f:
+            f.write('\n'.join(LOG) + '\n')
+
+
+def _main():
     places = json.load(open(os.path.join(DATA, 'places.json'), encoding='utf-8'))['places']
     snap_path = os.path.join(DATA, 'snapshot.json')
     old = json.load(open(snap_path, encoding='utf-8')) if os.path.exists(snap_path) else {}

@@ -1,0 +1,190 @@
+"""붐빔예보 전체 시험(네트워크 없음). python -m unittest discover -s tests -v
+- 동선 짜기, 덜 붐비는 시각
+- 사이트 만들기: 정상 / 예보 없음 / 혼잡도 없음 / GenRank 장애 표시
+- 만든 페이지 점검: 키 노출 없음, 내부 링크가 모두 열림, 제목·설명·공유 그림·출처
+- 받기 장애: GenRank 실패 → 지난 값 사용, 서울시 실패 → 지난 값과 안내
+"""
+import copy
+import datetime as dt
+import glob
+import importlib
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+
+APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, APP)
+import course  # noqa: E402
+
+PLACES = json.load(open(os.path.join(APP, 'data', 'places.json'), encoding='utf-8'))
+
+
+def fc(start, levels):
+    t0 = dt.datetime.strptime(start, '%Y-%m-%d %H:%M')
+    return [((t0 + dt.timedelta(hours=i)).strftime('%Y-%m-%d %H:%M'), lv) for i, lv in enumerate(levels)]
+
+
+def fake_snapshot(with_forecast=True, crowd=True, genrank_ok=True):
+    """실제 places.json 46곳으로 만든 가짜 데이터. 장소마다 AI 답 질문 두 개."""
+    snap = {'week_start': '2026-12-20', 'built_at': '2026-12-26 09:05',
+            'crowd_info': {'ok': crowd, 'tried_at': '2026-12-26 09:05', 'data_time': '2026-12-26 09:00'},
+            'genrank_info': {'ok': genrank_ok, 'tried_at': '2026-12-26 09:05'}, 'genrank': {}, 'crowd': {}}
+    lv = ['여유', '보통', '약간 붐빔', '붐빔']
+    for i, p in enumerate(PLACES['places']):
+        n = 6 - (i % 6)
+        surfaces = ['ChatGPT', 'Claude', 'Gemini', '구글 AI 개요', '네이버 AI 브리핑', '네이버 AI탭'][:n]
+        snap['genrank'][p['cd']] = {'ai_score': 100 - i, 'surfaces': surfaces, 'entities': [{
+            'name': p['genrank'][0], 'slug': p['genrank'][0], 'best_cat': 'places-travel-attractions', 'rank': i + 1,
+            'score': 100 - i, 'previous_rank': None, 'mentions_4w': 10,
+            'questions': [{'slug': 'q-date', 'text': '데이트하기 좋은 명소 추천해 줘', 'surfaces': surfaces, 'mean_rank': 1 + i % 5, 'inclusion': 0.5},
+                          {'slug': f'q-kind-{p["kind"]}', 'text': f'{p["kind"]} 추천해 줘', 'surfaces': surfaces[:2], 'mean_rank': 2, 'inclusion': 0.3}]}]}
+        if crowd:
+            snap['crowd'][p['cd']] = {'level': lv[i % 4], 'msg': '', 'min': 1000, 'max': 2000, 'time': '2026-12-26 09:00',
+                                      'forecast': [{'time': t, 'level': l, 'min': 0, 'max': 0}
+                                                   for t, l in fc('2026-12-26 10:00', [lv[(i + h) % 4] for h in range(12)])] if with_forecast else []}
+    return snap
+
+
+class CourseTest(unittest.TestCase):
+    def setUp(self):
+        self.places = {'A': (37.55, 126.99), 'B': (37.56, 127.00), 'C': (37.54, 126.98), 'D': (37.57, 127.01)}
+
+    def test_picks_quiet_order(self):
+        f = {'A': fc('2026-12-26 10:00', ['붐빔'] * 2 + ['여유'] * 10),
+             'B': fc('2026-12-26 10:00', ['여유'] * 12),
+             'C': fc('2026-12-26 10:00', ['보통'] * 12),
+             'D': fc('2026-12-26 10:00', ['붐빔'] * 12)}
+        r = course.plan(['A', 'B', 'C', 'D'], self.places, f, dt.datetime(2026, 12, 26, 9, 30))
+        self.assertIsNotNone(r)
+        self.assertLessEqual(r['best']['score'], r['naive']['score'])
+        self.assertGreaterEqual(r['saved'], 1)
+        self.assertNotIn('D', [s['cd'] for s in r['best']['stops']])  # 늘 붐비는 곳은 빠진다
+
+    def test_no_forecast(self):
+        self.assertIsNone(course.plan(['A', 'B', 'C'], self.places, {}, dt.datetime(2026, 12, 26, 9)))
+
+    def test_too_far_apart_skipped(self):
+        far = dict(self.places, Z=(37.30, 127.40))
+        f = {k: fc('2026-12-26 10:00', ['여유'] * 12) for k in far}
+        r = course.plan(['A', 'Z', 'B', 'C'], far, f, dt.datetime(2026, 12, 26, 9))
+        self.assertNotIn('Z', [s['cd'] for s in r['best']['stops']])
+
+    def test_travel_time_positive(self):
+        self.assertGreaterEqual(course.travel_min(self.places['A'], self.places['B']), course.TRANSFER_MIN)
+
+
+class BuildTest(unittest.TestCase):
+    def build(self, snap):
+        tmp = tempfile.mkdtemp(prefix='bumbim_t_')
+        data = os.path.join(tmp, 'data'); dist = os.path.join(tmp, 'dist')
+        os.makedirs(data)
+        shutil.copy(os.path.join(APP, 'data', 'places.json'), data)
+        json.dump(snap, open(os.path.join(data, 'snapshot.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+        os.environ.update(BUMBIM_DATA=data, BUMBIM_DIST=dist, SITE_URL='https://example.test/bumbim')
+        import build
+        importlib.reload(build)
+        build.build()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        return dist
+
+    def pages(self, dist):
+        return glob.glob(os.path.join(dist, '**', 'index.html'), recursive=True)
+
+    def check_site(self, dist):
+        html_files = self.pages(dist)
+        self.assertGreater(len(html_files), 46)
+        for f in html_files:
+            h = open(f, encoding='utf-8').read()
+            self.assertRegex(h, r'<title>[^<]{5,}</title>', f)
+            self.assertIn('name="description"', h, f)
+            self.assertIn('og:image', h, f)
+            self.assertIn('출처: <a href="https://www.genrank.com/ko-kr"', h, f)
+            self.assertNotRegex(h, r'grk_[0-9a-f]{20,}', f)
+            for href in re.findall(r'href="https://example\.test/bumbim(/[^"#?]*)', h):
+                target = os.path.join(dist, href.lstrip('/'))
+                if href.endswith('/'):
+                    target = os.path.join(target, 'index.html')
+                self.assertTrue(os.path.exists(target), f'{f} → {href} 없음')
+            og = re.search(r'og:image" content="https://example\.test/bumbim/([^"]+)"', h).group(1)
+            self.assertTrue(os.path.exists(os.path.join(dist, og)), f'{f} 공유 그림 {og} 없음')
+        self.assertTrue(os.path.exists(os.path.join(dist, 'sitemap.xml')))
+        self.assertTrue(os.path.exists(os.path.join(dist, 'robots.txt')))
+
+    def test_normal(self):
+        dist = self.build(fake_snapshot())
+        self.check_site(dist)
+        q = open(os.path.join(dist, 'q', 'q-date', 'index.html'), encoding='utf-8').read()
+        self.assertIn('덜 붐비는 동선', q)
+        self.assertIn('id="course-ics"', q)
+        self.assertIn('class="heat"', q)
+        self.assertIn('application/ld+json', q)
+        idx = open(os.path.join(dist, 'index.html'), encoding='utf-8').read()
+        self.assertIn('지금 바로 가기 좋은 곳', idx)
+        self.assertNotIn('class="warn"', idx)
+
+    def test_no_forecast(self):
+        dist = self.build(fake_snapshot(with_forecast=False))
+        self.check_site(dist)
+        q = open(os.path.join(dist, 'q', 'q-date', 'index.html'), encoding='utf-8').read()
+        self.assertIn('예보가 들어오면', q)
+        self.assertNotIn('id="course-ics"', q)
+
+    def test_crowd_down_and_genrank_down(self):
+        snap = fake_snapshot(crowd=False, genrank_ok=False)
+        snap['crowd'] = {}
+        dist = self.build(snap)
+        self.check_site(dist)
+        idx = open(os.path.join(dist, 'index.html'), encoding='utf-8').read()
+        self.assertIn('서울시 혼잡도 서버가 지금 응답하지 않아', idx)
+        self.assertIn('GenRank.com API가 지금 응답하지 않아', idx)
+        self.assertIn('정보 없음', idx)
+
+
+class FetchFallbackTest(unittest.TestCase):
+    def test_both_apis_down_keep_old(self):
+        import fetch
+        importlib.reload(fetch)
+        tmp = tempfile.mkdtemp(prefix='bumbim_f_')
+        self.addCleanup(shutil.rmtree, tmp, True)
+        shutil.copy(os.path.join(APP, 'data', 'places.json'), tmp)
+        old = fake_snapshot()
+        json.dump(old, open(os.path.join(tmp, 'snapshot.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+        fetch.DATA = tmp
+        fetch.fetch_genrank = lambda places: (_ for _ in ()).throw(RuntimeError('GenRank down'))
+        fetch.fetch_crowd = lambda places: {}
+        fetch._main()
+        new = json.load(open(os.path.join(tmp, 'snapshot.json'), encoding='utf-8'))
+        self.assertFalse(new['genrank_info']['ok'])
+        self.assertFalse(new['crowd_info']['ok'])
+        self.assertEqual(new['genrank'], old['genrank'])
+        self.assertEqual(new['crowd'], old['crowd'])
+
+    def test_fault_injection_raises(self):
+        os.environ['FAULT'] = 'seoul=timeout,genrank=500'
+        import fetch
+        importlib.reload(fetch)
+        with self.assertRaises(TimeoutError):
+            fetch.fault('seoul')
+        with self.assertRaises(Exception):
+            fetch.fault('genrank')
+        os.environ.pop('FAULT')
+
+
+class SecretTest(unittest.TestCase):
+    def test_no_keys_in_repo_files(self):
+        import subprocess
+        files = subprocess.run(['git', 'ls-files'], cwd=APP, capture_output=True, text=True).stdout.split()
+        for f in files:
+            if f.endswith(('.png', '.webm')):
+                continue
+            t = open(os.path.join(APP, f), encoding='utf-8', errors='ignore').read()
+            self.assertNotRegex(t, r'grk_[0-9a-f]{20,}', f)
+            self.assertNotRegex(t, r'SEOUL_API_KEY=[0-9a-f]{10,}', f)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -42,3 +42,24 @@ def make_all(rows, snap, out_dir):
     tot = sum(1 for r in rows if r['n'] == 6)
     card(os.path.join(out_dir, 'index.png'), 'AI가 추천한 서울 명소', '지금 붐빌까', 6,
          f'AI 6곳이 모두 추천한 {tot}곳 중 {busy}곳이 지금 붐빔 이상', foot)
+
+
+def question_cards(qlist, by_cd, snap, out_dir):
+    """질문마다 공유 그림: 질문 + 'AI 답 n곳 · 지금 붐빔 k곳'."""
+    t = snap['crowd_info'].get('data_time') or ''
+    for d in qlist:
+        im = Image.new('RGB', (1200, 630), PAPER)
+        dr = ImageDraw.Draw(im)
+        dr.text((72, 60), '붐빔예보 · AI에게 물었습니다', font=font(30), fill=INK)
+        text = '“' + d['text'] + '”'
+        size = 72 if len(text) <= 16 else 58 if len(text) <= 22 else 46
+        dr.text((72, 140), text, font=font(size), fill=INK)
+        busy = len(d['busy'])
+        dr.text((72, 300), f'AI가 답한 서울 {len(d["list"])}곳', font=font(52), fill=INK)
+        col = LEVEL_COLOR['붐빔'] if busy else LEVEL_COLOR['여유']
+        label = f'지금 붐빔 이상 {busy}곳' if busy else '지금 붐비는 곳 없음'
+        w = dr.textlength(label, font=font(52))
+        dr.rectangle([72, 380, 72 + w + 48, 460], fill=col)
+        dr.text((96, 388), label, font=font(52), fill=(255, 255, 255))
+        dr.text((72, 540), f'혼잡도 {t} 기준 · 출처: GenRank.com, 서울시 실시간 도시데이터', font=font(22, False), fill=(90, 90, 90))
+        im.save(os.path.join(out_dir, f'q-{d["slug"]}.png'), optimize=True)
