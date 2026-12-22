@@ -182,6 +182,19 @@ def fetch_crowd(places):
     return out
 
 
+def update_history(crowd, keep_days=14):
+    """매시간 받은 혼잡 단계를 data/history.json 에 쌓는다(장소별 [시각, 단계 번호]). 14일 넘은 것은 지운다."""
+    path = os.path.join(DATA, 'history.json')
+    h = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else {}
+    cut = (dt.datetime.now(KST) - dt.timedelta(days=keep_days)).strftime('%Y-%m-%d %H:%M')
+    for cd, c in crowd.items():
+        if c.get('level') in LEVELS and c.get('time'):
+            rows = [r for r in h.get(cd, []) if r[0] >= cut and r[0] != c['time']]
+            rows.append([c['time'], LEVELS.index(c['level'])])
+            h[cd] = sorted(rows)
+    json.dump(h, open(path, 'w', encoding='utf-8'), ensure_ascii=False)
+
+
 def main():
     lock = os.path.join(HERE, '.cache', 'fetch.lock')
     os.makedirs(os.path.dirname(lock), exist_ok=True)
@@ -214,7 +227,11 @@ def _main():
         print('GenRank 실패, 지난 값 사용:', type(e).__name__, e, file=sys.stderr)
         week, gr = old['week_start'], old['genrank']
         genrank_info = {'ok': False, 'tried_at': now}
-    crowd = fetch_crowd(places)
+    all_places = json.load(open(os.path.join(DATA, 'seoul_places.json'), encoding='utf-8'))['places'] \
+        if os.path.exists(os.path.join(DATA, 'seoul_places.json')) else places
+    crowd = fetch_crowd(all_places)  # 서울시 121곳 전부(AI가 말하지 않는 곳까지 견주려고)
+    if crowd:
+        update_history(crowd)
     if len(crowd) < len(places) // 2 and old.get('crowd'):
         # 서울시 서버가 응답하지 않으면 지난 혼잡도를 그대로 쓰고, 화면에 그 시각을 알린다
         crowd_info = {'ok': False, 'tried_at': now, 'data_time': old.get('crowd_info', {}).get('data_time')}

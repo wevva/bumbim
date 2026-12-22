@@ -124,6 +124,8 @@ class BuildTest(unittest.TestCase):
         self.assertIn('application/ld+json', q)
         idx = open(os.path.join(dist, 'index.html'), encoding='utf-8').read()
         self.assertIn('지금 바로 가기 좋은 곳', idx)
+        self.assertIn('AI가 말하는 곳, 사람이 몰리는 곳', idx)
+        self.assertTrue(os.path.exists(os.path.join(dist, 'gap', 'index.html')))
         self.assertNotIn('class="warn"', idx)
 
     def test_no_forecast(self):
@@ -181,7 +183,8 @@ class SecretTest(unittest.TestCase):
         for f in files:
             if f.endswith(('.png', '.webm')):
                 continue
-            t = open(os.path.join(APP, f), encoding='utf-8', errors='ignore').read()
+            with open(os.path.join(APP, f), encoding='utf-8', errors='ignore') as fh:
+                t = fh.read()
             self.assertNotRegex(t, r'grk_[0-9a-f]{20,}', f)
             self.assertNotRegex(t, r'SEOUL_API_KEY=[0-9a-f]{10,}', f)
 

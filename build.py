@@ -276,6 +276,47 @@ def build():
             + (f'<ol class="hero-list">{"".join(hero_items)}</ol>' if hero_items else '<p>AI가 많이 추천한 곳 가운데 지금 "여유"인 곳이 없습니다. 아래 질문에서 덜 붐비는 시각을 확인하세요.</p>')
             + course_line + '</section>')
 
+
+    # ── AI가 말하는 곳 vs 사람이 몰리는 곳: 서울시 121곳 전부를 AI 답 건수와 실제 혼잡(누적 관측 평균)으로 견줌
+    seoul_all = json.load(open(os.path.join(DATA, 'seoul_places.json'), encoding='utf-8'))['places'] \
+        if os.path.exists(os.path.join(DATA, 'seoul_places.json')) else [{'cd': r['p']['cd'], 'name': r['p']['area']} for r in rows]
+    hist = json.load(open(os.path.join(DATA, 'history.json'), encoding='utf-8')) if os.path.exists(os.path.join(DATA, 'history.json')) else {}
+    gap_rows = []
+    for sp in seoul_all:
+        obs = hist.get(sp['cd'], [])
+        if not obs:
+            c = snap['crowd'].get(sp['cd'], {})
+            if lvl_idx(c.get('level')) >= 0:
+                obs = [[c.get('time') or '', lvl_idx(c.get('level'))]]
+        if not obs:
+            continue
+        avg = sum(o[1] for o in obs) / len(obs)
+        name = by_cd[sp['cd']]['p']['short'] if sp['cd'] in by_cd else sp['name']
+        gap_rows.append({'cd': sp['cd'], 'name': name, 'area': sp['name'], 'votes': votes.get(sp['cd'], 0), 'avg': avg, 'n': len(obs),
+                         'mapped': sp['cd'] in by_cd})
+    n_obs = max((g['n'] for g in gap_rows), default=0)
+    span = sorted({o[0] for v in hist.values() for o in v}) if hist else []
+    span_txt = f'{span[0]}~{span[-1]}' if len(span) > 1 else (span[0] if span else (ci.get('data_time') or ''))
+    ai_top = sorted([g for g in gap_rows if g['votes'] > 0], key=lambda g: -g['votes'])[:10]
+    ai_zero = [g for g in gap_rows if g['votes'] == 0]
+    def mean(xs):
+        return sum(xs) / len(xs) if xs else 0
+    avg_top, avg_zero = mean([g['avg'] for g in ai_top]), mean([g['avg'] for g in ai_zero])
+    busy_unseen = sorted(ai_zero, key=lambda g: (-g['avg'], g['name']))[:5]
+    quiet_famous = sorted(ai_top, key=lambda g: (g['avg'], -g['votes']))[:5]
+    def lvl_word(a):
+        return LEVELS[min(3, max(0, round(a)))]
+    def gname(g):
+        return f'<a href="{SITE}/p/{g["cd"]}/">{e(g["name"])}</a>' if g['mapped'] else e(g['name'])
+    gap_sec = f"""<section class="gap" aria-labelledby="gap-h"><h2 id="gap-h">AI가 말하는 곳, 사람이 몰리는 곳</h2>
+<p class="big">AI 답을 가장 많이 받은 서울 10곳의 평균 혼잡은 <b>{e(lvl_word(avg_top))}</b>({avg_top:.1f}), AI가 한 번도 말하지 않은 {len(ai_zero)}곳은 <b>{e(lvl_word(avg_zero))}</b>({avg_zero:.1f})입니다.</p>
+<div class="gapcols">
+<div><h3>사람은 몰리는데 AI는 말하지 않는 곳</h3><ol>{''.join(f'<li>{gname(g)} <span class="muted">AI 답 0건 · 평균 {e(lvl_word(g["avg"]))}</span></li>' for g in busy_unseen)}</ol></div>
+<div><h3>AI는 많이 말하는데 한산한 곳</h3><ol>{''.join(f'<li>{gname(g)} <span class="muted">AI 답 {g["votes"]}건 · 평균 {e(lvl_word(g["avg"]))}</span></li>' for g in quiet_famous)}</ol></div>
+</div>
+<p class="note">혼잡 평균 = 서울시 실시간 도시데이터 혼잡도 4단계(여유 0·보통 1·약간 붐빔 2·붐빔 3)의 관측 평균, 장소마다 최대 {n_obs}회({e(span_txt)}). 매시간 쌓이며 주말이 지나면 주말 값이 들어갑니다. AI 답 건수 = 질문 {len(qlist)}개에 그 장소를 답한 AI 서비스 수의 합(측정 주 {e(snap["week_start"])}). <a href="{SITE}/gap/">서울 {len(gap_rows)}곳 전체 표</a></p>
+</section>"""
+
     def plink(cd):
         return f'<a href="{SITE}/p/{cd}/">{e(by_cd[cd]["p"]["short"])}</a>'
 
@@ -310,6 +351,7 @@ def build():
 <p class="note">질문 {len(qlist)}개 전체는 아래 장소 페이지마다 이어집니다. 질문과 AI 답변 원문: GenRank.com</p>
 </section>
 {insight}
+{gap_sec}
 <section aria-labelledby="all-h"><h2 id="all-h">서울 46곳 지금</h2>
 <form class="ctl" aria-label="보기 조건">
 <fieldset><legend>언제</legend><div class="seg" id="when"><button type="button" data-h="0" aria-pressed="true">지금</button></div></fieldset>
@@ -441,12 +483,29 @@ def build():
             page(f'“{d["text"]}” AI가 답한 서울 {len(d["list"])}곳, 지금 {busy_n}곳 붐빔 | 붐빔예보', desc, f'/q/{d["slug"]}/', body,
                  og=f'og/q-{d["slug"]}.png'))
 
+    # ── /gap/ : 서울 121곳 전체 표
+    os.makedirs(os.path.join(DIST, 'gap'), exist_ok=True)
+    trs = ''.join(f'<tr><th scope="row">{gname(g)}<small> {e(g["area"]) if g["mapped"] else ""}</small></th><td>{g["votes"]}</td><td class="{LEVEL_CLASS.get(lvl_word(g["avg"]))}">{e(lvl_word(g["avg"]))} <small>{g["avg"]:.1f}</small></td><td>{g["n"]}</td></tr>'
+                  for g in sorted(gap_rows, key=lambda g: (-g['votes'], -g['avg'])))
+    body = f"""<header class="top"><p class="brand"><a href="{SITE}/">붐빔예보</a></p>
+<h1>AI가 말하는 서울, 사람이 몰리는 서울</h1>
+<p class="lede">서울시가 혼잡도를 재는 {len(gap_rows)}곳을 AI 답 건수와 실제 혼잡 평균으로 나란히 놓았습니다. AI 답 상위 10곳 평균 {e(lvl_word(avg_top))}({avg_top:.1f}), AI가 말하지 않은 {len(ai_zero)}곳 평균 {e(lvl_word(avg_zero))}({avg_zero:.1f}).</p></header>
+<main>{stale}
+<div class="heatwrap"><table class="gaptable"><caption>AI 답 건수 많은 순. 혼잡 평균은 관측 {e(span_txt)}</caption>
+<thead><tr><th scope="col">장소</th><th scope="col">AI 답</th><th scope="col">혼잡 평균</th><th scope="col">관측 수</th></tr></thead><tbody>{trs}</tbody></table></div>
+<p class="note">AI 답 건수 = GenRank.com 질문 {len(qlist)}개에 그 장소를 답한 AI 서비스 수의 합(측정 주 {e(snap["week_start"])}). 혼잡 평균 = 서울특별시 실시간 도시데이터 4단계 관측 평균. 서울시 장소는 넓이가 서로 달라 인구 수 대신 단계를 씁니다.</p>
+<p class="back"><a href="{SITE}/">← 붐빔예보 첫 화면</a></p></main>
+{footer(snap)}"""
+    open(os.path.join(DIST, 'gap', 'index.html'), 'w', encoding='utf-8').write(
+        page(f'AI가 말하는 서울 vs 사람이 몰리는 서울: {len(gap_rows)}곳 | 붐빔예보',
+             f'AI 답 상위 10곳 평균 혼잡 {lvl_word(avg_top)}, AI가 말하지 않은 {len(ai_zero)}곳 평균 {lvl_word(avg_zero)}. 서울시 실시간 도시데이터와 GenRank.com.', '/gap/', body))
+
     # ── 공유 그림, sitemap, robots
     import og
     og.make_all(rows, snap, os.path.join(DIST, 'og'))
     og.question_cards(qlist, by_cd, snap, os.path.join(DIST, 'og'))
     now = dt.datetime.now().strftime('%Y-%m-%d')
-    urls = [SITE + '/'] + [f'{SITE}/p/{r["p"]["cd"]}/' for r in rows] + [f'{SITE}/q/{d["slug"]}/' for d in qlist]
+    urls = [SITE + '/'] + [f'{SITE}/p/{r["p"]["cd"]}/' for r in rows] + [f'{SITE}/q/{d["slug"]}/' for d in qlist] + [f'{SITE}/gap/']
     open(os.path.join(DIST, 'sitemap.xml'), 'w', encoding='utf-8').write(
         '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         + ''.join(f'<url><loc>{u}</loc><lastmod>{now}</lastmod><changefreq>hourly</changefreq></url>\n' for u in urls)
