@@ -49,6 +49,7 @@ def fake_snapshot(with_forecast=True, crowd=True, genrank_ok=True):
     # 관광공사 30일 집중률(12-26 토부터): 앞 장소일수록 높게
     snap['knto'] = {p['cd']: [[f'202612{26 + d:02d}' if d < 6 else f'202701{d - 5:02d}', float(90 - i * 3 + (d % 7))] for d in range(30)]
                     for i, p in enumerate(PLACES['places'][:8])}
+    snap['knto']['POI008'] = [[f'202612{26 + d:02d}', 90.0] for d in range(6)]
     snap['knto_info'] = {'ok': True, 'base': '20261226'}
     return snap
 
@@ -88,6 +89,10 @@ class BuildTest(unittest.TestCase):
         os.makedirs(data)
         shutil.copy(os.path.join(APP, 'data', 'places.json'), data)
         json.dump(snap, open(os.path.join(data, 'snapshot.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+        days = lambda v: [[f'202612{26 + d:02d}', v] for d in range(6)]
+        json.dump({'경복궁': {'gu': '종로구', 'days': days(90.0)}, '테스트궁': {'gu': '종로구', 'days': days(30.0)},
+                   '테스트공원': {'gu': '종로구', 'days': days(10.0)}},
+                  open(os.path.join(data, 'knto.json'), 'w', encoding='utf-8'), ensure_ascii=False)
         os.environ.update(BUMBIM_DATA=data, BUMBIM_DIST=dist, SITE_URL='https://example.test/bumbim')
         import build
         importlib.reload(build)
@@ -127,6 +132,11 @@ class BuildTest(unittest.TestCase):
         self.assertIn('class="heat"', q)
         idx = open(os.path.join(dist, 'index.html'), encoding='utf-8').read()
         self.assertIn('이번 주말', idx)
+        # 대신 갈 곳: 같은 구·같은 종류(궁)만, 주말 집중률이 20 이상 낮은 곳
+        alt = open(os.path.join(dist, 'p', 'POI008', 'index.html'), encoding='utf-8').read()
+        self.assertIn('대신 갈 곳', alt)
+        self.assertIn('테스트궁', alt)
+        self.assertNotIn('테스트공원', alt)
         pg = open(os.path.join(dist, 'p', PLACES['places'][0]['cd'], 'index.html'), encoding='utf-8').read()
         self.assertIn('class="days"', pg)
         self.assertIn('한국관광공사', pg)

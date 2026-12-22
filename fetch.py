@@ -298,6 +298,7 @@ def _main():
     # 관광공사 30일 집중률 예측: 장소마다 이어 붙인 관광지들의 날짜별 평균. 실패하면 지난 값
     try:
         raw = fetch_knto()
+        json.dump(raw, open(os.path.join(DATA, 'knto.json'), 'w', encoding='utf-8'), ensure_ascii=False)  # 대신 갈 곳 고르기용 서울 전체
         knto = {}
         for p in places:
             per = {}

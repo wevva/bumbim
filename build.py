@@ -3,7 +3,9 @@
 """
 import datetime as dt
 import html
+import glob
 import json
+import re
 import os
 import shutil
 import sys
@@ -144,6 +146,46 @@ def course_html(plan_r, by_cd, qtext, slug):
 <p><button class="btn" type="button" id="course-ics" data-course='{e(data)}'>코스를 캘린더에 담기(출발 30분 전 알림)</button> <button class="btn" type="button" id="share">친구에게 보내기</button></p>
 <p class="note">이동 시간은 직선거리로 잡은 추정(시속 15km + 환승 10분)입니다. 머무는 시간은 곳마다 90분.</p>
 </section>"""
+
+
+# ── 대신 갈 곳: 관광공사 관광지 이름으로 종류를 가른다(좌표가 없어 '근처'는 같은 구)
+KIND_RULES = [
+    ('전시', r'박물관|미술관|기념관|전시관|갤러리|과학관|문학관|아트센터'),
+    ('궁·유적', r'(^|\s)\S*궁($|\s|\(|과)|종묘|왕릉|성곽|도성|고분|가옥|(?<!의)사당|서원|향교|유적|\S+(?<!센)(?<!놀이)터$'),
+    ('공원·자연', r'공원|숲|한강|호수|정원|수목원|둘레길|폭포|생태|습지|^\S+산(\(서울\))?$|^\S+섬$'),
+    ('시장·거리', r'시장|거리|골목|마을|\S길$'),
+]
+
+
+SKIP_ALT = re.compile(r'근린공원|어린이공원|체육|자원순환|배수지|유수지|주차|교통공원|교육장|센터$')  # 동네 시설은 '대신 갈 곳'에서 뺌
+
+
+def kind_of(name):
+    n = re.sub(r'\s*\[.*?\]', '', name)
+    if '시장' in n:
+        return '시장·거리'
+    for k, pat in KIND_RULES:
+        if re.search(pat, n):
+            return k
+    return None
+
+
+def ai_ranked_names(week):
+    """GenRank.com 장소 순위(4개 카테고리)에 오른 이름. 이 이름과 겹치는 관광지는 '대신 갈 곳'에서 뺀다."""
+    out = set()
+    for f in glob.glob(os.path.join(HERE, '.cache', 'genrank', week or '', '*rankings*.json')):
+        for x in json.load(open(f, encoding='utf-8')).get('rankings', []):
+            out.add(norm_name(x['name']))
+    return out
+
+
+def norm_name(s):
+    return re.sub(r'[\s·()\[\]\-]|유네스코|세계유산', '', s).replace('서울', '')
+
+
+def is_ai_ranked(name, ranked):
+    n = norm_name(name)
+    return n in ranked or any((len(n) >= 3 and n in g) or (len(g) >= 3 and g in n) for g in ranked)
 
 
 def fmt_ymd(v):
@@ -332,11 +374,66 @@ def build():
         src = (' · ' + gr_link(ent_url(ents[0]['slug']), 'GenRank.com')) if ents else ''
         return f'<li><a href="{SITE}/p/{w["cd"]}/">{e(w["name"])}</a> <span class="muted">집중률 {w["rate"]:.0f} · AI 답 {w["votes"]}건{src}</span></li>'
     wk_label = f'{sat.month}월 {sat.day}일(토)~{(sat + dt.timedelta(days=1)).day}일(일)'
+    # ── 대신 갈 곳: AI가 많이 보내는 곳마다, 같은 구·같은 종류에서 AI 순위에 없고 이번 주말 덜 몰릴 관광지
+    kpath = os.path.join(DATA, 'knto.json')
+    kall = json.load(open(kpath, encoding='utf-8')) if os.path.exists(kpath) else {}
+    ranked = ai_ranked_names(snap.get('week_start'))
+    linked = {n for r in rows for n in r['p'].get('knto', [])}
+    def name_wk(name):
+        m = dict(map(tuple, kall.get(name, {}).get('days', [])))
+        v = [m[d] for d in wk_days if d in m]
+        return sum(v) / len(v) if v else None
+    pool = []
+    for name, info in kall.items():
+        if name in linked or is_ai_ranked(name, ranked) or kind_of(name) is None or SKIP_ALT.search(name):
+            continue
+        w = name_wk(name)
+        if w is not None:
+            pool.append({'name': name, 'gu': info.get('gu'), 'kind': kind_of(name), 'rate': w})
+    alts = {}
+    for r in rows:
+        kn_names = r['p'].get('knto', [])
+        pr = wk_rate(r['p']['cd'])
+        if not kn_names or pr is None or kn_names[0] not in kall:
+            continue
+        gu = kall[kn_names[0]].get('gu')
+        kind = next((kind_of(n) for n in kn_names if kind_of(n)), None)
+        if kind is None:
+            continue
+        c = sorted([x for x in pool if x['gu'] == gu and x['kind'] == kind and x['rate'] <= pr - 20], key=lambda x: x['rate'])
+        if c:
+            alts[r['p']['cd']] = {'rate': pr, 'gu': gu, 'kind': kind, 'list': c[:3]}
+    from urllib.parse import quote as _qq
+    def nav(name):
+        return f'https://map.naver.com/p/search/{_qq(re.sub(r"\s*\[.*?\]", "", name))}'
+    swap_src = sorted([r for r in rows if r['p']['cd'] in alts and alts[r['p']['cd']]['rate'] >= 75],
+                      key=lambda r: -votes.get(r['p']['cd'], 0))[:5]
+    pick, used = {}, set()
+    for r in sorted(swap_src, key=lambda r: -alts[r['p']['cd']]['rate']):  # 더 붐비는 곳부터 가장 한산한 대안을 가져감
+        x = next((y for y in alts[r['p']['cd']]['list'] if y['name'] not in used), None)
+        if x:
+            pick[r['p']['cd']] = x
+            used.add(x['name'])
+    swap_items = []
+    for r in swap_src:
+        a = alts[r['p']['cd']]
+        x = pick.get(r['p']['cd'])
+        if x is None:
+            continue
+        ents = r['g']['entities']
+        src = (' · ' + gr_link(ent_url(ents[0]['slug']), 'GenRank.com')) if ents else ''
+        swap_items.append(f"""<li><p class="from"><a href="{SITE}/p/{r['p']['cd']}/"><b>{e(r['p']['short'])}</b></a> <span class="muted">AI 답 {votes.get(r['p']['cd'], 0)}건{src} · 주말 집중률 {a['rate']:.0f}</span></p>
+<p class="to">대신 <b>{e(x['name'])}</b> <span class="muted">같은 {e(a['gu'])} {e(a['kind'])} · 주말 집중률 {x['rate']:.0f}</span> <a class="btn go" href="{nav(x['name'])}" rel="noopener">길찾기</a></p></li>""")
     wk_sec = '' if not wk_rows else f'''<div class="wk"><h3>이번 주말 {e(wk_label)} 예보(한국관광공사)</h3>
 <p>AI 답을 가장 많이 받은 10곳의 주말 예상 집중률 평균은 <b>{mean([w["rate"] for w in wk_top]):.0f}</b>, 나머지 AI 추천 장소 {len(wk_rest)}곳은 <b>{mean([w["rate"] for w in wk_rest]):.0f}</b>입니다.</p>
 <div class="gapcols"><div><h4>이번 주말 가장 몰릴 곳</h4><ol>{''.join(wl(w) for w in wk_busy)}</ol></div>
 <div><h4>AI 추천인데 이번 주말 덜 몰릴 곳</h4><ol>{''.join(wl(w) for w in wk_calm)}</ol></div></div>
 <p class="note">집중률 = 한국관광공사가 이동통신 방문자 데이터로 예측한 관광지별 값(높을수록 몰림, {e(fmt_ymd((snap.get("knto_info") or {}).get("base")))} 발표). 장소 하나에 관광지가 여러 개면 평균.</p></div>'''
+    swap_sec = '' if not swap_items else f'''<section class="swap" aria-labelledby="swap-h"><h2 id="swap-h">이번 주말, AI가 다 같이 보내는 곳 대신</h2>
+<p class="big">AI 서비스 6곳이 많이 추천한 곳은 같은 답을 들은 사람이 몰립니다. 같은 구, 같은 종류에서 AI 답 순위에 없고 이번 주말({e(wk_label)}) 덜 몰릴 곳을 짝지었습니다.</p>
+<ol class="swaps">{''.join(swap_items)}</ol>
+<p class="note">AI 답 순위에 없음 = GenRank.com 장소 순위 {len(ranked):,}곳(측정 주 {e(snap["week_start"])})과 이름이 겹치지 않음. 주말 집중률 = 한국관광공사 예측(관광지마다 그곳 기준의 값, 높을수록 몰림)이라 서로 다른 곳의 사람 수를 직접 견주는 값은 아닙니다. 같은 구 서울 관광지 {len(kall):,}곳에서 이름으로 종류(전시·궁·유적·공원·자연·시장·거리)를 갈라 골랐습니다.</p>
+</section>'''
     def gname(g):
         return f'<a href="{SITE}/p/{g["cd"]}/">{e(g["name"])}</a>' if g['mapped'] else e(g['name'])
     def glink(g):
@@ -379,10 +476,11 @@ def build():
     body = f"""<header class="top">
 <p class="brand"><a href="{SITE}/">붐빔예보</a></p>
 <h1>AI가 다 같이 추천한 곳, 정말 사람이 몰릴까</h1>
-<p class="lede">AI 서비스 6곳이 서울 나들이 질문에 낸 답과, 서울시가 재는 121곳의 실제 혼잡을 매시간 맞대 봅니다. AI가 보내는 곳과 사람이 몰리는 곳이 얼마나 겹치는지, 그리고 지금 어디로 가야 덜 붐비는지.</p>
+<p class="lede">AI 서비스 6곳이 서울 나들이 질문에 낸 답을 서울시 실시간 혼잡도, 한국관광공사 30일 예측과 맞대 봅니다. AI가 다 같이 보내는 곳이 이번 주말 몰릴 것 같으면 같은 구에서 덜 몰릴 곳을 짝지어 드립니다.</p>
 </header>
 <main>
 {stale}
+{swap_sec}
 {gap_sec}
 {hero}
 <section class="back-again" aria-labelledby="again-h"><h2 id="again-h">주말마다 다시 열 이유</h2>
@@ -436,6 +534,9 @@ def build():
             advice = f'<p class="advice">지금 "{e(c.get("level") or "정보 없음")}". 시간대별 예보는 다음 갱신 때 나옵니다.</p>'
         kd = kn.get(p['cd'], [])
         kn_sec = ''
+        a = alts.get(p['cd'])
+        alt_html = '' if not a else ('<h3>이번 주말 대신 갈 곳</h3><p>같은 ' + e(a['gu']) + ' ' + e(a['kind']) + ' 가운데 AI 답 순위에 없고 주말 집중률이 낮은 곳</p><ul class="alts">'
+            + ''.join(f'<li><b>{e(x["name"])}</b> <span class="muted">주말 집중률 {x["rate"]:.0f}</span> <a class="btn go" href="{nav(x["name"])}" rel="noopener">길찾기</a></li>' for x in a['list']) + '</ul>')
         if kd:
             wkd = [d for d in kd if dt.datetime.strptime(d[0], '%Y%m%d').weekday() >= 5]
             calm = min(wkd, key=lambda d: d[1]) if wkd else None
@@ -450,6 +551,7 @@ def build():
 <p class="advice">{(f'주말 가운데 가장 덜 몰릴 날은 <b>{dlabel(calm[0])}</b>(집중률 {calm[1]:.0f})입니다. ') if calm else ''}가장 몰릴 날은 {dlabel(peak[0])}(집중률 {peak[1]:.0f}).</p>
 <ol class="days" aria-label="앞으로 30일 집중률 예측">{bars}</ol>
 <p class="note">한국관광공사 관광지 집중률 예측({e(", ".join(p.get("knto", [])))}), 높을수록 몰림. 진한 막대는 주말, 초록 막대가 주말 중 가장 덜 몰릴 날.</p>
+{alt_html}
 </section>'''
         ai_rows = []
         for en in g['entities']:

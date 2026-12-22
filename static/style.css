@@ -183,3 +183,13 @@ main > .gap:first-of-type, .gap { border: 2px solid var(--ink); padding: 14px 16
 .back-again ol { padding-left: 20px; }
 .back-again li { margin: 8px 0; line-height: 1.6; }
 .back-again .btn { margin: 6px 0 0; display: inline-block; }
+
+/* 대신 갈 곳 */
+.swap { border: 2px solid var(--ink); padding: 14px 16px; background: #fffdf7; margin: 18px 0; }
+.swap h2 { margin-top: 0; padding-top: 0; border: 0; }
+.swaps { padding-left: 22px; }
+.swaps li { margin: 12px 0; }
+.swaps p { margin: 2px 0; }
+.swaps .to { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.alts { list-style: none; padding: 0; }
+.alts li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 6px 0; }
