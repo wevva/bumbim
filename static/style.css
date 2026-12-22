@@ -166,3 +166,15 @@ main > .gap:first-of-type, .gap { border: 2px solid var(--ink); padding: 14px 16
 .btn.go { padding: 6px 12px; min-height: 40px; margin: 0; }
 .qsrc { display: block; font-size: 12px; color: var(--soft); padding-bottom: 10px; }
 .sub { margin: 14px 0 0; }
+
+/* 관광공사 30일 집중률 막대 */
+.days { list-style: none; display: grid; grid-template-columns: repeat(30, 1fr); gap: 2px; align-items: end; height: 110px; padding: 0 0 22px; margin: 10px 0; }
+.days li { position: relative; height: 100%; display: flex; align-items: flex-end; }
+.days li span { display: block; width: 100%; background: #c9c3b6; }
+.days li.we span { background: var(--ink); }
+.days li.calm span { background: var(--l0); outline: 2px solid var(--ink); }
+.days li small { position: absolute; top: 100%; left: 0; font-size: 10px; white-space: nowrap; color: var(--soft); }
+.wk { margin: 6px 0 14px; padding-bottom: 12px; border-bottom: 1px solid #d8d2c4; }
+.days li small.r { left: auto; right: 0; }
+.now-h { margin-top: 14px; }
+.wk h4 { margin: 10px 0 4px; font-size: 15px; }

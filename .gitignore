@@ -4,3 +4,4 @@ dist/
 __pycache__/
 data/snapshot.json
 data/history.json
+data/knto.json

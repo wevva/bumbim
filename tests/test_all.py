@@ -46,6 +46,10 @@ def fake_snapshot(with_forecast=True, crowd=True, genrank_ok=True):
             snap['crowd'][p['cd']] = {'level': lv[i % 4], 'msg': '', 'min': 1000, 'max': 2000, 'time': '2026-12-26 09:00',
                                       'forecast': [{'time': t, 'level': l, 'min': 0, 'max': 0}
                                                    for t, l in fc('2026-12-26 10:00', [lv[(i + h) % 4] for h in range(12)])] if with_forecast else []}
+    # 관광공사 30일 집중률(12-26 토부터): 앞 장소일수록 높게
+    snap['knto'] = {p['cd']: [[f'202612{26 + d:02d}' if d < 6 else f'202701{d - 5:02d}', float(90 - i * 3 + (d % 7))] for d in range(30)]
+                    for i, p in enumerate(PLACES['places'][:8])}
+    snap['knto_info'] = {'ok': True, 'base': '20261226'}
     return snap
 
 
@@ -121,6 +125,11 @@ class BuildTest(unittest.TestCase):
         self.assertIn('덜 붐비는 동선', q)
         self.assertIn('id="course-ics"', q)
         self.assertIn('class="heat"', q)
+        idx = open(os.path.join(dist, 'index.html'), encoding='utf-8').read()
+        self.assertIn('이번 주말', idx)
+        pg = open(os.path.join(dist, 'p', PLACES['places'][0]['cd'], 'index.html'), encoding='utf-8').read()
+        self.assertIn('class="days"', pg)
+        self.assertIn('한국관광공사', pg)
         self.assertIn('application/ld+json', q)
         idx = open(os.path.join(dist, 'index.html'), encoding='utf-8').read()
         self.assertIn('지금 바로 가기 좋은 곳', idx)

@@ -92,9 +92,9 @@ def ai_meter(n):
 def footer(snap):
     ci = snap['crowd_info']
     return f'''<footer class="foot">
-<p>출처: <a href="{GR_WEB}" rel="noopener">GenRank.com</a> (AI 추천, 측정 주 {e(snap["week_start"])}) · 서울특별시 실시간 도시데이터(혼잡도, {e(ci.get("data_time") or "")} 기준)</p>
+<p>출처: <a href="{GR_WEB}" rel="noopener">GenRank.com</a> (AI 추천, 측정 주 {e(snap["week_start"])}) · 서울특별시 실시간 도시데이터(혼잡도, {e(ci.get("data_time") or "")} 기준) · 한국관광공사 관광지 집중률 방문자 추이 예측(30일, 공공데이터포털)</p>
 <p>"AI 추천"은 AI 서비스 6곳(ChatGPT, 네이버 AI 브리핑, 네이버 AI탭, Claude, Gemini, 구글 AI 개요)에 같은 질문을 했을 때 이 장소를 말한 곳의 수입니다. 장소의 품질이나 방문객 순위가 아닙니다.</p>
-<p>혼잡도는 서울시가 휴대전화 기지국 등으로 추정한 값입니다. 만든 사람: <a href="https://github.com/wevva/bumbim">github.com/wevva/bumbim</a></p>
+<p>혼잡도는 서울시가 휴대전화 기지국 등으로 추정한 값이고, 집중률은 한국관광공사가 이동통신 방문자 데이터로 예측한 값입니다(높을수록 몰림). 만든 사람: <a href="https://github.com/wevva/bumbim">github.com/wevva/bumbim</a></p>
 </footer>'''
 
 
@@ -144,6 +144,10 @@ def course_html(plan_r, by_cd, qtext, slug):
 <p><button class="btn" type="button" id="course-ics" data-course='{e(data)}'>코스를 캘린더에 담기(출발 30분 전 알림)</button> <button class="btn" type="button" id="share">친구에게 보내기</button></p>
 <p class="note">이동 시간은 직선거리로 잡은 추정(시속 15km + 환승 10분)입니다. 머무는 시간은 곳마다 90분.</p>
 </section>"""
+
+
+def fmt_ymd(v):
+    return f'{v[:4]}-{v[4:6]}-{v[6:8]}' if v and len(v) == 8 else (v or '')
 
 
 def jsonld(obj):
@@ -308,6 +312,29 @@ def build():
     quiet_famous = sorted(ai_top, key=lambda g: (g['avg'], -g['votes']))[:5]
     def lvl_word(a):
         return LEVELS[min(3, max(0, round(a)))]
+    # 이번 주말(토·일) 관광공사 집중률 예측: AI가 보내는 곳 가운데 주말에 몰릴 곳 / 덜 몰릴 곳
+    kn = snap.get('knto', {})
+    today = now_dt.date()
+    sat = today + dt.timedelta(days=(5 - today.weekday()) % 7)
+    wk_days = [f'{sat:%Y%m%d}', f'{sat + dt.timedelta(days=1):%Y%m%d}']
+    def wk_rate(cd):
+        m = dict(kn.get(cd, []))
+        v = [m[d] for d in wk_days if d in m]
+        return sum(v) / len(v) if v else None
+    wk_rows = [{'cd': r['p']['cd'], 'name': r['p']['short'], 'votes': votes.get(r['p']['cd'], 0), 'rate': wk_rate(r['p']['cd'])}
+               for r in rows if wk_rate(r['p']['cd']) is not None and votes.get(r['p']['cd'], 0) > 0]
+    wk_top = sorted(wk_rows, key=lambda w: -w['votes'])[:10]
+    wk_rest = sorted(wk_rows, key=lambda w: -w['votes'])[10:]
+    wk_busy = sorted(wk_rows, key=lambda w: -w['rate'])[:5]
+    wk_calm = sorted(wk_rows, key=lambda w: w['rate'])[:5]
+    def wl(w):
+        return f'<li><a href="{SITE}/p/{w["cd"]}/">{e(w["name"])}</a> <span class="muted">집중률 {w["rate"]:.0f} · AI 답 {w["votes"]}건</span></li>'
+    wk_label = f'{sat.month}월 {sat.day}일(토)~{(sat + dt.timedelta(days=1)).day}일(일)'
+    wk_sec = '' if not wk_rows else f'''<div class="wk"><h3>이번 주말 {e(wk_label)} 예보(한국관광공사)</h3>
+<p>AI 답을 가장 많이 받은 10곳의 주말 예상 집중률 평균은 <b>{mean([w["rate"] for w in wk_top]):.0f}</b>, 나머지 AI 추천 장소 {len(wk_rest)}곳은 <b>{mean([w["rate"] for w in wk_rest]):.0f}</b>입니다.</p>
+<div class="gapcols"><div><h4>이번 주말 가장 몰릴 곳</h4><ol>{''.join(wl(w) for w in wk_busy)}</ol></div>
+<div><h4>AI 추천인데 이번 주말 덜 몰릴 곳</h4><ol>{''.join(wl(w) for w in wk_calm)}</ol></div></div>
+<p class="note">집중률 = 한국관광공사가 이동통신 방문자 데이터로 예측한 관광지별 값(높을수록 몰림, {e(fmt_ymd((snap.get("knto_info") or {}).get("base")))} 발표). 장소 하나에 관광지가 여러 개면 평균.</p></div>'''
     def gname(g):
         return f'<a href="{SITE}/p/{g["cd"]}/">{e(g["name"])}</a>' if g['mapped'] else e(g['name'])
     def glink(g):
@@ -316,6 +343,8 @@ def build():
         en = by_cd[g['cd']]['g']['entities'][0]
         return ' · ' + gr_link(ent_url(en['slug']), 'GenRank.com')
     gap_sec = f"""<section class="gap" aria-labelledby="gap-h"><h2 id="gap-h">AI가 말하는 곳, 사람이 몰리는 곳</h2>
+{wk_sec}
+<h3 class="now-h">지금(서울시 실시간 혼잡)</h3>
 <p class="big">AI 답을 가장 많이 받은 서울 10곳의 평균 혼잡은 <b>{e(lvl_word(avg_top))}</b>({avg_top:.1f}), AI가 한 번도 말하지 않은 {len(ai_zero)}곳은 <b>{e(lvl_word(avg_zero))}</b>({avg_zero:.1f})입니다.</p>
 <div class="gapcols">
 <div><h3>사람은 몰리는데 AI는 말하지 않는 곳</h3><ol>{''.join(f'<li>{gname(g)} <span class="muted">AI 답 0건 · 평균 {e(lvl_word(g["avg"]))}</span></li>' for g in busy_unseen)}</ol></div>
@@ -398,6 +427,23 @@ def build():
             advice = f'<p class="advice">앞으로 12시간 동안 지금("{e(c.get("level"))}")보다 한산해지지 않을 것으로 예보됩니다.</p>'
         else:
             advice = f'<p class="advice">지금 "{e(c.get("level") or "정보 없음")}". 시간대별 예보는 다음 갱신 때 나옵니다.</p>'
+        kd = kn.get(p['cd'], [])
+        kn_sec = ''
+        if kd:
+            wkd = [d for d in kd if dt.datetime.strptime(d[0], '%Y%m%d').weekday() >= 5]
+            calm = min(wkd, key=lambda d: d[1]) if wkd else None
+            peak = max(kd, key=lambda d: d[1])
+            def dlabel(ymd):
+                x = dt.datetime.strptime(ymd, '%Y%m%d')
+                return f'{x.month}/{x.day}({"월화수목금토일"[x.weekday()]})'
+            bars = ''.join(f'<li class="{"we" if dt.datetime.strptime(d[0], "%Y%m%d").weekday() >= 5 else ""}{" calm" if calm and d[0] == calm[0] else ""}" '
+                           f'title="{dlabel(d[0])} 집중률 {d[1]:.0f}"><span style="height:{max(4, d[1]):.0f}%"></span><small{' class="r"' if i >= len(kd) - 4 else ''}>{dlabel(d[0]) if i % 7 == 0 else ""}</small></li>'
+                           for i, d in enumerate(kd))
+            kn_sec = f'''<section aria-labelledby="h-30"><h2 id="h-30">앞으로 30일, 언제 덜 몰릴까</h2>
+<p class="advice">{(f'주말 가운데 가장 덜 몰릴 날은 <b>{dlabel(calm[0])}</b>(집중률 {calm[1]:.0f})입니다. ') if calm else ''}가장 몰릴 날은 {dlabel(peak[0])}(집중률 {peak[1]:.0f}).</p>
+<ol class="days" aria-label="앞으로 30일 집중률 예측">{bars}</ol>
+<p class="note">한국관광공사 관광지 집중률 예측({e(", ".join(p.get("knto", [])))}), 높을수록 몰림. 진한 막대는 주말, 초록 막대가 주말 중 가장 덜 몰릴 날.</p>
+</section>'''
         ai_rows = []
         for en in g['entities']:
             qs = ''.join(
@@ -422,6 +468,7 @@ def build():
 {advice}
 <ol class="strip" aria-label="앞으로 12시간 혼잡 예보">{fc_cells}</ol>
 </section>
+{kn_sec}
 <section class="act" aria-labelledby="h-go"><h2 id="h-go">가기</h2>
 <p><a class="btn" href="{naver}" rel="noopener">네이버 지도로 길찾기</a> <a class="btn" href="{kakao}" rel="noopener">카카오맵</a></p>
 <p>{(f'<label>갈 시각 <select id="go-time">' + ''.join(f'<option value="{e(f["time"])}"{" selected" if bt and f["time"] == bt["time"] else ""}>{e(f["time"][11:16])} ({e(f["level"])})</option>' for f in c.get("forecast", [])) + '</select></label> <button class="btn" type="button" id="ics">캘린더에 담기</button> ') if c.get("forecast") else ''}<button class="btn" type="button" id="share">친구에게 보내기</button> <button class="btn" type="button" id="save" aria-pressed="false">내 장소에 저장</button></p>
@@ -519,7 +566,8 @@ def build():
     unseen = ', '.join(g['name'] for g in busy_unseen[:3])
     desc_txt = (f'AI가 많이 보내는데 붐비는 편: {avoid}\n지금 바로 가기 좋은 곳(AI 추천 + 여유): {go_list}\n'
                 f'사람은 몰리는데 AI는 말하지 않는 곳: {unseen}\n'
-                f'혼잡 {ci.get("data_time") or ""} 기준, AI 측정 주 {snap["week_start"]}. 출처: GenRank.com, 서울시 실시간 도시데이터\n{SITE}/')
+                + (f'이번 주말 가장 몰릴 곳(관광공사 예측): {", ".join(w["name"] for w in wk_busy[:3])}\nAI 추천인데 덜 몰릴 곳: {", ".join(w["name"] for w in wk_calm[:3])}\n' if wk_rows else '')
+                + f'혼잡 {ci.get("data_time") or ""} 기준, AI 측정 주 {snap["week_start"]}. 출처: GenRank.com, 서울시 실시간 도시데이터, 한국관광공사\n{SITE}/')
     events = []
     for day, hh, title in [(fri, 19, '이번 주말 붐빔예보'), (fri + dt.timedelta(days=1), 9, '토요일 아침 붐빔예보'), (fri + dt.timedelta(days=2), 9, '일요일 아침 붐빔예보')]:
         st = dt.datetime.combine(day, dt.time(hh, 0))

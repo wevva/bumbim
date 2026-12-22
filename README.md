@@ -39,6 +39,7 @@
 | AI 추천 | GenRank.com API `GET /api/v2/categories/{key}/rankings` (관광 명소, 쇼핑 거리 및 쇼핑 명소, 박물관 및 문화 명소, 산 및 등산로 전체 1,353개) | 장소 이름 → 엔터티, 카테고리 순위 |
 | 질문별·AI별 답 | GenRank.com API `GET /api/v2/entities/{id}` | 질문마다 이 장소를 답한 AI 서비스 수(최근 4주) → 질문 기준으로 다시 묶음 |
 | 혼잡도 | 서울특별시 실시간 도시데이터 `citydata_ppltn` | 지금 혼잡도 4단계, 인구 범위, 12시간 예보 |
+| 30일 예보 | 한국관광공사 관광지 집중률 방문자 추이 예측 `TatsCnctrRateService/tatsCnctrRatedList` (서울 25개 구, 673곳 중 40곳 연결) | 관광지별 앞으로 30일 집중률. 이번 주말 예보와 장소별 "언제 덜 몰릴까" 막대 |
 | 장소 연결 | `data/places.json` | 서울시 장소 121곳과 GenRank 엔터티를 사람이 직접 맞춰 46곳으로 이음(예: 남산공원 ← N서울타워·남산 케이블카·남산골 한옥마을), 좌표 포함 |
 
 GenRank.com 응답은 측정 주별로 저장해 다시 쓰고 새 주 측정이 나오면 다시 받습니다. 화면의 AI 데이터 옆에는 측정 주를 적고 엔터티·카테고리·질문마다 GenRank.com 페이지로 링크합니다. 원자료를 통째로 다시 내보내지 않고 이 서비스에 필요한 값만 추려 씁니다.
@@ -48,6 +49,7 @@ GenRank.com 응답은 측정 주별로 저장해 다시 쓰고 새 주 측정이
 ```bash
 export GENRANK_API_KEY=grk_...   # https://www.genrank.com/api-key (저장소에 올리지 않음)
 export SEOUL_API_KEY=...         # https://data.seoul.go.kr 일반 인증키
+export DATAGO_API_KEY=...        # https://www.data.go.kr 한국관광공사 관광지 집중률 활용신청 인증키
 python fetch.py                  # data/snapshot.json (중복 실행 잠금, 단계별 ms 기록)
 python build.py                  # dist/ 정적 사이트 (첫 HTML에 본문)
 python -m http.server -d dist 8765

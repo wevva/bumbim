@@ -1,7 +1,8 @@
-"""데이터 받기: GenRank.com API(주 1회 바뀜, 주차별로 저장해 다시 쓰기) + 서울시 실시간 도시데이터(매시간).
+"""데이터 받기: GenRank.com API(주 1회 바뀜, 주차별로 저장해 다시 쓰기) + 서울시 실시간 도시데이터(매시간)
++ 한국관광공사 관광지 집중률 30일 예측(하루 1번).
 결과는 data/snapshot.json 에 이 서비스에 필요한 값만 추려 저장한다(GenRank 원자료를 통째로 다시 내보내지 않음).
 
-키는 환경변수 GENRANK_API_KEY, SEOUL_API_KEY 또는 상위 폴더의 .env 에서 읽는다. 키는 저장소에 넣지 않는다.
+키는 환경변수 GENRANK_API_KEY, SEOUL_API_KEY, DATAGO_API_KEY 또는 상위 폴더의 .env 에서 읽는다. 키는 저장소에 넣지 않는다.
 """
 import datetime as dt
 import json
@@ -182,6 +183,61 @@ def fetch_crowd(places):
     return out
 
 
+# 한국관광공사 관광지 집중률(이동통신 방문자 기반, 오늘부터 30일 예측, 하루 1번 갱신). 서울 25개 구.
+KNTO = 'https://apis.data.go.kr/B551011/TatsCnctrRateService/tatsCnctrRatedList'
+SEOUL_GU = ['11110', '11140', '11170', '11200', '11215', '11230', '11260', '11290', '11305', '11320', '11350', '11380', '11410',
+            '11440', '11470', '11500', '11530', '11545', '11560', '11590', '11620', '11650', '11680', '11710', '11740']
+
+
+def knto_get(gu, page, day_dir):
+    fn = os.path.join(day_dir, f'{gu}_{page}.json')
+    if os.path.exists(fn):
+        return json.load(open(fn, encoding='utf-8'))
+    q = urllib.parse.urlencode({'numOfRows': '1000', 'pageNo': str(page), 'MobileOS': 'WEB', 'MobileApp': 'bumbim',
+                                '_type': 'json', 'areaCd': '11', 'signguCd': gu})
+    url = KNTO + '?serviceKey=' + env('DATAGO_API_KEY') + '&' + q
+    for attempt, wait in enumerate(BACKOFF):
+        t0 = time.time()
+        try:
+            fault('knto')
+            with urllib.request.urlopen(url, timeout=20) as r:
+                raw = r.read().decode('utf-8')
+            data = json.loads(raw)  # 오류는 XML로 오므로 여기서 걸러진다
+            body = data['response']['body']
+            os.makedirs(day_dir, exist_ok=True)
+            json.dump(body, open(fn, 'w', encoding='utf-8'), ensure_ascii=False)
+            log(f'관광공사 {gu} p{page} {int((time.time() - t0) * 1000)}ms')
+            return body
+        except (ValueError, KeyError):
+            raise RuntimeError('관광공사 응답 오류: ' + raw[:200].replace(env('DATAGO_API_KEY'), '***'))
+        except (TimeoutError, urllib.error.URLError) as e:
+            log(f'관광공사 {gu} {type(e).__name__}, {wait}초 쉼 ({attempt + 1}/{len(BACKOFF)})')
+            time.sleep(wait)
+    raise RuntimeError('관광공사 응답 없음: ' + gu)
+
+
+def fetch_knto():
+    """{관광지명: {'gu': 구, 'days': [[YYYYMMDD, 집중률], ...]}} — 같은 날 받은 응답은 다시 쓰기"""
+    day_dir = os.path.join(CACHE, 'knto', dt.datetime.now(KST).strftime('%Y%m%d'))
+    out = {}
+    for gu in SEOUL_GU:
+        page = 1
+        while True:
+            body = knto_get(gu, page, day_dir)
+            items = (body.get('items') or {}).get('item') or []
+            if isinstance(items, dict):
+                items = [items]
+            for i in items:
+                e = out.setdefault(i['tAtsNm'], {'gu': i.get('signguNm'), 'days': []})
+                e['days'].append([i['baseYmd'], float(i['cnctrRate'])])
+            if page * 1000 >= int(body.get('totalCount') or 0) or not items:
+                break
+            page += 1
+    for e in out.values():
+        e['days'].sort()
+    return out
+
+
 def update_history(crowd, keep_days=14):
     """매시간 받은 혼잡 단계를 data/history.json 에 쌓는다(장소별 [시각, 단계 번호]). 14일 넘은 것은 지운다."""
     path = os.path.join(DATA, 'history.json')
@@ -239,9 +295,28 @@ def _main():
     else:
         crowd_info = {'ok': True, 'tried_at': now,
                       'data_time': max((c['time'] for c in crowd.values() if c.get('time')), default=now)}
-    snap = {'week_start': week, 'built_at': now, 'crowd_info': crowd_info, 'genrank_info': genrank_info, 'genrank': gr, 'crowd': crowd}
+    # 관광공사 30일 집중률 예측: 장소마다 이어 붙인 관광지들의 날짜별 평균. 실패하면 지난 값
+    try:
+        raw = fetch_knto()
+        knto = {}
+        for p in places:
+            per = {}
+            for name in p.get('knto', []):
+                for ymd, v in raw.get(name, {}).get('days', []):
+                    per.setdefault(ymd, []).append(v)
+            if per:
+                knto[p['cd']] = [[d, round(sum(v) / len(v), 1)] for d, v in sorted(per.items())]
+        if not knto:
+            raise RuntimeError('관광공사 집중률 비어 있음')
+        knto_info = {'ok': True, 'tried_at': now, 'base': min(d[0][0] for d in knto.values())}
+    except Exception as e:
+        print('관광공사 실패, 지난 값 사용:', type(e).__name__, e, file=sys.stderr)
+        knto = old.get('knto', {})
+        knto_info = {'ok': False, 'tried_at': now, 'base': old.get('knto_info', {}).get('base')}
+    snap = {'week_start': week, 'built_at': now, 'crowd_info': crowd_info, 'genrank_info': genrank_info, 'genrank': gr, 'crowd': crowd,
+            'knto': knto, 'knto_info': knto_info}
     json.dump(snap, open(snap_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    print(f'GenRank 주 {week}, 혼잡도 {len(crowd)}곳, 서울시 응답 {"정상" if crowd_info["ok"] else "없음(지난 값 사용)"}')
+    print(f'GenRank 주 {week}, 관광공사 집중률 {len(knto)}곳, 혼잡도 {len(crowd)}곳, 서울시 응답 {"정상" if crowd_info["ok"] else "없음(지난 값 사용)"}')
 
 
 if __name__ == '__main__':
