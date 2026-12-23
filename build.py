@@ -122,7 +122,7 @@ def page(title, desc, path, body, og='og/index.png', extra_head=''):
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="{SITE}/style.css">
+<link rel="stylesheet" href="{SITE}/style.css?v={home.asset("style.css")}">
 {extra_head}
 </head>
 <body>
@@ -221,6 +221,7 @@ def build():
     shutil.copy(os.path.join(HERE, 'static', 'style.css'), DIST)
     shutil.copy(os.path.join(HERE, 'static', 'app.js'), DIST)
     shutil.copy(os.path.join(HERE, 'static', 'plan.js'), DIST)
+    shutil.copy(os.path.join(HERE, 'static', 'call.js'), DIST)
     open(os.path.join(DIST, '.nojekyll'), 'w').close()
 
     ci = snap['crowd_info']
@@ -409,14 +410,24 @@ def build():
     body = home.render(SITE, snap, pdata, examples, ans, kfind, len(qlist), warn, LOAD_JS, again) + footer(snap)
     first_css = open(os.path.join(HERE, 'static', 'home.css'), encoding='utf-8').read()   # 도장·달력 스타일은 HTML 안에 넣어 먼저 그린다
     open(os.path.join(DIST, 'index.html'), 'w', encoding='utf-8').write(
-        page('AI가 추천한 서울, 그날 문 여나요? | 붐빔예보',
-             'AI에게 받은 서울 나들이 답을 붙여 넣으면 쉬는 곳을 찾고 같은 곳이 덜 몰리는 날로 일정을 옮겨 줍니다.', '/', body, extra_head=f'<style>\n{first_css}</style>'))
+        page('AI가 추천한 곳에서 전화가 왔어요. “저 그날 쉬어요.” | 붐빔예보',
+             'AI가 추천한 서울 명소가 직접 전화해 그날 쉬는지, 언제 여는지 말해 줍니다. 가족에게 전화째 보낼 수 있습니다.', '/', body, extra_head=f'<style>\n{first_css}</style>'))
     for d_, title, desc_, b_ in [
             ('places', f'서울 {len(pdata["places"])}곳 휴관일 | 붐빔예보', '경복궁은 화요일, 창덕궁은 월요일. 공식 안내에서 읽은 서울 명소의 휴관일과 출처.', home.places_page(SITE, pdata)),
             ('method', '어떻게 셌나: AI 답과 휴관일 | 붐빔예보', 'AI 답 원문에서 휴관일을 말했는지 센 방법과 한계, 같은 장소의 날짜 비교 결과.', home.method_page(SITE, ans, kfind, snap)),
             ('q', f'AI에게 물은 서울 나들이 질문 {len(qlist)}개 | 붐빔예보', 'GenRank.com이 AI 6곳에 물은 질문마다 AI가 답한 서울 장소.', home.questions_page(SITE, qlist, snap))]:
         os.makedirs(os.path.join(DIST, d_), exist_ok=True)
         open(os.path.join(DIST, d_, 'index.html'), 'w', encoding='utf-8').write(page(title, desc_, f'/{d_}/', b_ + footer(snap)))
+
+    # ── 전화 한 통씩: /call/<장소>/ (공식 휴관일을 확인한 곳만)
+    calls = [p for p in pdata['places'] if p['l']]
+    for n, p in enumerate(calls):
+        d_ = os.path.join(DIST, 'call', home.call_slug(p['n'])); os.makedirs(d_, exist_ok=True)
+        rec = f'AI가 {pdata["weeks"]}주 동안 {p["m"][1]}번 추천한 {p["n"]}' if p['m'] else p['n']
+        open(os.path.join(d_, 'index.html'), 'w', encoding='utf-8').write(
+            page(f'{p["n"]}한테서 전화가 왔어요 | 붐빔예보', f'{rec}. 가려는 날 문을 여는지 전화로 말해 줍니다. {p["t"]}.', p['l'][len(SITE):],
+                 '<header class="top"><p class="brand"><a href="' + SITE + '/">붐빔예보</a></p></header>' + home.call_page(SITE, pdata, p) + footer(snap),
+                 og=f'og/call-{n}.png', extra_head=f'<style>\n{first_css}</style>'))
 
     # ── 장소별 페이지
     for r in rows:
@@ -580,6 +591,15 @@ def build():
     # ── 주말 붐빔예보 캘린더 구독(feed.ics): 매시간 다시 만들어 구독한 캘린더가 새 내용으로 바뀜
     def ics_text(t):
         return t.replace('\\', '\\\\').replace(',', '\\,').replace(';', '\\;').replace('\n', '\\n')
+    def ics_fold(line):
+        """RFC 5545: 한 줄은 75바이트까지. 한글 중간에서 자르지 않는다."""
+        out, n = '', 0
+        for ch in line:
+            b = len(ch.encode('utf-8'))
+            if n + b > 74:
+                out += '\r\n '; n = 1
+            out += ch; n += b
+        return out
     base = now_dt.date()
     fri = base + dt.timedelta(days=(4 - base.weekday()) % 7)
     go_list = ', '.join(r['p']['short'] for r in quick) or '없음'
@@ -595,7 +615,7 @@ def build():
         events += ['BEGIN:VEVENT', f'UID:bumbim-{day:%Y%m%d}-{hh}@wevva.github.io', f'DTSTAMP:{dt.datetime.now(dt.timezone.utc):%Y%m%dT%H%M%SZ}',
                    f'DTSTART;TZID=Asia/Seoul:{st:%Y%m%dT%H%M%S}', f'DTEND;TZID=Asia/Seoul:{st + dt.timedelta(minutes=15):%Y%m%dT%H%M%S}',
                    f'SUMMARY:{ics_text(title)}', f'DESCRIPTION:{ics_text(desc_txt)}', f'URL:{SITE}/', 'END:VEVENT']
-    open(os.path.join(DIST, 'feed.ics'), 'w', encoding='utf-8', newline='').write('\r\n'.join(
+    open(os.path.join(DIST, 'feed.ics'), 'w', encoding='utf-8', newline='').write('\r\n'.join(ics_fold(x) for x in
         ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//bumbim//KO', 'X-WR-CALNAME:붐빔예보 주말', 'X-WR-TIMEZONE:Asia/Seoul',
          'REFRESH-INTERVAL;VALUE=DURATION:PT6H', 'X-PUBLISHED-TTL:PT6H'] + events + ['END:VCALENDAR']) + '\r\n')
 
@@ -603,13 +623,18 @@ def build():
     import og
     og.make_all(rows, snap, os.path.join(DIST, 'og'))
     og.question_cards(qlist, by_cd, snap, os.path.join(DIST, 'og'))
+    og.call_cards(calls, os.path.join(DIST, 'og'))
     now = dt.datetime.now().strftime('%Y-%m-%d')
-    urls = [SITE + '/'] + [f'{SITE}/p/{r["p"]["cd"]}/' for r in rows] + [f'{SITE}/q/{d["slug"]}/' for d in qlist] + [f'{SITE}/{x}/' for x in ('gap', 'map', 'places', 'method', 'q')]
+    urls = [SITE + '/'] + [p['l'] for p in calls] + [f'{SITE}/p/{r["p"]["cd"]}/' for r in rows] + [f'{SITE}/q/{d["slug"]}/' for d in qlist] + [f'{SITE}/{x}/' for x in ('gap', 'map', 'places', 'method', 'q')]
     open(os.path.join(DIST, 'sitemap.xml'), 'w', encoding='utf-8').write(
         '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         + ''.join(f'<url><loc>{u}</loc><lastmod>{now}</lastmod><changefreq>hourly</changefreq></url>\n' for u in urls)
         + '</urlset>\n')
     open(os.path.join(DIST, 'robots.txt'), 'w', encoding='utf-8').write(f'User-agent: *\nAllow: /\nSitemap: {SITE}/sitemap.xml\n')
+    # 없는 주소: 한글이 자모로 풀린 주소(맥·아이폰에서 복사)는 바로잡아 다시 연다
+    open(os.path.join(DIST, '404.html'), 'w', encoding='utf-8').write(page('없는 주소입니다 | 붐빔예보', '주소를 찾지 못했습니다. 첫 화면에서 다시 고를 수 있습니다.', '/404.html',
+        f'''<header class="top"><p class="brand"><a href="{SITE}/">붐빔예보</a></p><h1>없는 주소입니다</h1></header><main><p>주소가 잘렸거나 바뀌었습니다.</p><p><a class="btn" href="{SITE}/">첫 화면으로</a></p></main>{footer(snap)}
+<script>try {{ var p = decodeURIComponent(location.pathname), n = p.normalize('NFC'); if (n !== p) location.replace(encodeURI(n) + location.hash); }} catch (err) {{}}</script>''', extra_head='<meta name="robots" content="noindex">'))
     print('pages', len(urls))
 
 

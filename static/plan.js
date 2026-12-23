@@ -14,7 +14,7 @@
     places.forEach(function (p, i) { p.a.forEach(function (a) { pairs.push([a.toLowerCase(), i]); }); });
     pairs.sort(function (x, y) { return y[0].length - x[0].length || (x[0] < y[0] ? -1 : 1); });
     var every = [], pos = [], tight = '';   // 띄어쓰기를 뺀 글과 원래 자리
-    for (var n = 0; n < low.length; n++) if (low[n] !== ' ' && low[n] !== '\u00a0') { pos.push(n); tight += low[n]; }
+    for (var n = 0; n < low.length; n++) if (' \u00a0\u3000\t'.indexOf(low[n]) < 0) { pos.push(n); tight += low[n]; }
     pairs.forEach(function (pr) {   // 다섯 글자 이상이면 '국립 중앙 박물관'처럼 띄어 써도 찾는다
       var b = pr[0].replace(/ /g, ''); if (b.length < 5) return;
       for (var q = tight.indexOf(b); q >= 0; q = tight.indexOf(b, q + 1)) {
@@ -166,18 +166,13 @@
     if (r.after < r.before) return ['AI가 덜 고쳤습니다', day + '에 쉬는 곳이 ' + r.before + '곳에서 ' + r.after + '곳으로 줄었습니다.'];
     return ['AI가 고치지 못했습니다', day + '에 쉬는 곳이 ' + (r.after > r.before ? r.before + '곳에서 ' + r.after + '곳으로 늘었습니다.' : '그대로 ' + r.after + '곳입니다.')];
   }
-  function icsText(t) { return t.replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\n/g, '\\n'); }
-  function ics(iso, title, desc, url, stamp, alarm) {
-    var p = parts(iso), n = new Date(Date.UTC(p[0], p[1] - 1, p[2] + 1)).toISOString().slice(0, 10).replace(/-/g, '');
-    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//bumbim//KO', 'BEGIN:VEVENT', 'UID:plan-' + iso + '-' + stamp + '@wevva.github.io', 'DTSTAMP:' + stamp,
-      'DTSTART;VALUE=DATE:' + iso.replace(/-/g, ''), 'DTEND;VALUE=DATE:' + n, 'SUMMARY:' + icsText(title), 'DESCRIPTION:' + icsText(desc), 'URL:' + url,
-      'BEGIN:VALARM', 'TRIGGER:-PT4H', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsText(alarm || '내일 나들이, 휴관 공지를 한 번 더 확인하세요'), 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n') + '\r\n';
-  }
+  var call = typeof module !== 'undefined' && module.exports ? require('./call.js') : root.bumbimCall, ics = call && call.ics;
   var api = { slipHits: slipHits, find: find, spans: spans, windows: windows, changes: changes, score: score, better: better, bestDay: bestDay, lower: lower, dayKo: dayKo, ics: ics, told: told, placeTold: placeTold, askText: askText, saidDays: saidDays, findDay: findDay, compare: compare, verdict: verdict };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   var doc = root.document, $ = function (id) { return doc.getElementById(id); };
   var form = $('plan'); if (!form) return;
+  if (!call) { root.bumbimTell($('net'), '화면에 필요한 파일을 받지 못했습니다. 새로고침해 주세요. 위의 예시는 그대로 볼 수 있습니다.'); return; }
   var txt = $('txt'), day = $('day'), weekend = $('weekend'), res = $('res'), acts = $('acts'), exnote = $('exnote'), scene = $('scene'), ans = $('ans'), who = $('who'), saved = $('saved'), net = $('net'), toldBox = $('told'), fixed = $('fixed'), asked = $('asked'), qsel = $('qsel'), slips = $('slips');
   var ASK = 'bumbim.ask', round = null;   // round: 견주는 중인 되묻기 전 일정
   var examples = JSON.parse($('examples').textContent), D = null, cur = null, waiting = false, failed = false;
@@ -217,23 +212,13 @@
   var AI = ['ChatGPT', 'Claude', 'Gemini', '구글 AI 개요', '네이버 AI 브리핑', '네이버 AI탭'], SHORT = ['ChatGPT', 'Claude', 'Gemini', '구글', '네이버', 'AI탭'], QKEY = 'bumbim.q';
   var doors = { q: '', at: {} };
   function curQ() { return D.qs.filter(function (q) { return q.s === qsel.value; })[0]; }
-  // 장소 하나 = 문 하나 (home.py door_list, doors_html, knock_html 과 같은 규칙)
+  // 장소 하나 = 문 하나 (home.py door_list, doors_html, call_html 과 같은 규칙)
   var knocked = -1, shown = {}, eachOpen = false;
   function doorList(q) {
     var c = {}; q.a.forEach(function (a) { a[2].forEach(function (x) { c[x] = (c[x] || 0) + 1; }); });
     return { c: c, ls: Object.keys(c).map(Number).sort(function (x, y) { return !D.places[x].src - !D.places[y].src || c[y] - c[x] || x - y; }).slice(0, 6) };
   }
-  function knockBox(x, i) {
-    var p = D.places[x], c = p.c[i], box = el('div', 'knock'), a = el('p'), b = el('p', 'kt'), pt = placeTold(p), k = -1;
-    box.id = 'knock'; box.setAttribute('aria-live', 'polite');
-    if (c === 1) for (var n = i + 1; n < D.days.length && k < 0; n++) if (p.c[n] === 0) k = n;
-    a.appendChild(el('b', '', p.n)); a.append(', ' + (c === 1 ? dayKo(D.days[i]) + '에는 쉽니다' + (k >= 0 ? '. 가장 가까운 여는 날은 ' + dayKo(D.days[k]) : '') : c === null ? '휴관일을 확인하지 못했습니다' : p.o ? '정해진 휴관일이 없습니다' : dayKo(D.days[i]) + '에 엽니다') + '. ');
-    if (p.src) a.appendChild(link(p.src, p.t)); box.appendChild(a);
-    if (p.g) b.appendChild(link(p.g, pt[0])); else b.append(pt[0]); b.append(pt[1]); box.appendChild(b);
-    if (k >= 0) { var g = el('button', 'btn', '그날로'); g.type = 'button'; g.dataset.d = k; box.appendChild(g); }
-    else box.appendChild(link('https://map.naver.com/p/search/' + encodeURIComponent(p.n), '길찾기', 'btn'));
-    return box;
-  }
+  function callUp(i) { call.draw($('callbox'), { p: D.places[knocked], days: D.days, i: i, weeks: D.weeks, week: D.wk[0] + '~' + D.wk[D.wk.length - 1].slice(5) }); }
   function doorRow(q, i) {
     var r = doorList(q), box = el('div', 'doors'), was = shown.q === q.s ? shown.at : {}, now = {};
     box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'AI가 추천한 곳의 문');
@@ -242,7 +227,7 @@
       var p = D.places[x], s = p.c[i], k = s === 1 ? 'shut' : s === null ? 'unk' : 'open', b = el('button', 'door ' + k + (x === knocked ? ' on' : '') + (was[x] && was[x] !== k ? ' turn' : '')), f = el('span', 'leaf');
       now[x] = k; b.type = 'button'; b.dataset.p = x; b.setAttribute('aria-pressed', String(x === knocked));
       b.setAttribute('aria-label', p.n + ', ' + (s === 1 ? '쉬는 날' : s === null ? '휴관일 확인 못 함' : '여는 날') + ', 답 ' + q.a.length + '건 중 ' + r.c[x] + '건이 추천');
-      f.appendChild(el('em', '', s === 1 ? '쉽니다' : s === null ? '모름' : '엽니다')); b.appendChild(el('b', '', p.n)); b.appendChild(f); b.appendChild(el('i', '', '답 ' + r.c[x] + '건')); box.appendChild(b);
+      f.appendChild(el('em', '', s === 1 ? '쉽니다' : s === null ? '모름' : '엽니다')); b.appendChild(el('b', '', p.n)); b.appendChild(f); var dw = el('div', 'dw'); dw.appendChild(b); dw.appendChild(p.g ? link(p.g, 'GenRank 답 ' + r.c[x] + '건') : el('span', '', '답 ' + r.c[x] + '건')); box.appendChild(dw);
     });
     shown = { q: q.s, at: now }; return box;
   }
@@ -254,14 +239,13 @@
   }
   function drawFresh() {
     var q = curQ(), p = parts(D.wk[D.wk.length - 1]), nx = Date.UTC(p[0], p[1] - 1, p[2] + 7), n = Math.round((nx - Math.floor((Date.now() + 9 * 36e5) / 864e5) * 864e5) / 864e5), d = new Date(nx);
-    $('fresh').textContent = freshText(q); $('nextwk').textContent = '다음 답은 ' + (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 주' + (n > 0 ? ', ' + n + '일 남음' : '');
+    $('fresh').textContent = freshText(q); $('fresh').href = 'https://www.genrank.com/ko-kr/q/' + encodeURIComponent(q.s); $('nextwk').textContent = '다음 답은 ' + (d.getUTCMonth() + 1) + '월 ' + d.getUTCDate() + '일 주' + (n > 0 ? ', ' + n + '일 남음' : '');
   }
   // 다음 측정 주에 같은 질문으로 돌아오는 알림
   $('next').addEventListener('click', function () {
     if (!D) { tell('휴관일을 받는 중입니다. 잠시 뒤 다시 눌러 주세요.'); return; }
-    var q = curQ(), p = parts(D.wk[D.wk.length - 1]), iso = new Date(Date.UTC(p[0], p[1] - 1, p[2] + 7)).toISOString().slice(0, 10), stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z', a = el('a');
-    a.href = URL.createObjectURL(new Blob([ics(iso, 'AI 새 답 확인: ' + q.t, '새로 추천한 곳과 쉬는 날을 봅니다.\n출처: GenRank.com', root.HOME_URL + '#q=' + q.s, stamp, 'AI의 새 답이 들어올 때입니다')], { type: 'text/calendar' }));
-    a.download = 'AI-새-답-' + iso + '.ics'; a.click(); store({ s: q.s, w: D.wk[D.wk.length - 1] }, QKEY); this.textContent = '담았습니다';
+    var q = curQ(), p = parts(D.wk[D.wk.length - 1]), iso = new Date(Date.UTC(p[0], p[1] - 1, p[2] + 7)).toISOString().slice(0, 10), stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+    this.textContent = call.save(ics(iso, 'AI 새 답 확인: ' + q.t, '새로 추천한 곳과 쉬는 날을 봅니다.\n출처: GenRank.com', root.HOME_URL + '#q=' + q.s, stamp, 'AI의 새 답이 들어올 때입니다'), 'AI-새-답-' + iso + '.ics', root.HOME_URL + '#q=' + q.s); store({ s: q.s, w: D.wk[D.wk.length - 1] }, QKEY);
   });
   function drawSlips() {
     var q = D && curQ(), i = D ? D.days.indexOf(day.value) : -1; if (!q || i < 0) return;
@@ -292,17 +276,19 @@
       });
     });
     var all = el('details', 'all'), was = slips.querySelector('details'); all.open = !!(was && was.open); all.appendChild(el('summary', '', 'AI 6곳의 답 ' + n + '건 하나씩 보기')); all.appendChild(box);
-    slips.textContent = ''; slips.appendChild(h); slips.appendChild(week); slips.appendChild(doorRow(q, i)); slips.appendChild(knockBox(knocked, i)); slips.appendChild(all); drawFresh(); doors = { q: q.s, at: now };
+    slips.textContent = ''; slips.appendChild(h); slips.appendChild(week); slips.appendChild(doorRow(q, i)); slips.appendChild(all); drawFresh(); callUp(i); doors = { q: q.s, at: now };
     var note = el('p', 'note', '답 ' + n + '건, 측정 주 ' + D.wk[0] + '~' + D.wk[D.wk.length - 1].slice(5) + ', ');
     note.appendChild(link('https://www.genrank.com/ko-kr/q/' + encodeURIComponent(q.s), 'GenRank.com 원문')); slips.appendChild(note);
   }
+  call.mount($('callbox'), null);
+  $('callbox').addEventListener('click', function (ev) { var t = ev.target.closest('[data-d]'); if (!t || !D) return; day.value = D.days[t.dataset.d]; run(false); });
   slips.addEventListener('click', function (ev) {
     var dr = ev.target.closest('[data-p]');
-    if (dr && D) {   // 똑똑
+    if (dr && D) {   // 문을 두드리면 그곳에서 전화가 온다
       knocked = +dr.dataset.p; var j = D.days.indexOf(day.value); if (j < 0) return;
       Array.prototype.forEach.call(slips.querySelectorAll('.door'), function (b) { b.classList.remove('knk'); b.classList.toggle('on', b === dr); b.setAttribute('aria-pressed', String(b === dr)); });
-      void dr.offsetWidth; dr.classList.add('knk'); if (root.navigator.vibrate) root.navigator.vibrate([25, 90, 25]);
-      slips.replaceChild(knockBox(knocked, j), $('knock')); return;
+      void dr.offsetWidth; dr.classList.add('knk');
+      callUp(j); call.ring($('callbox'), dr); return;
     }
     var t = ev.target.closest('[data-d]');
     if (t && D) { var d = t.dataset.d; day.value = D.days[d]; run(false); var f = slips.querySelector('.week [data-d="' + d + '"]'); if (f) f.focus({ preventScroll: true }); return; }
@@ -380,7 +366,7 @@
     each.addEventListener('toggle', function () { eachOpen = each.open && !exnote.hidden; });
     res.appendChild(each); each.appendChild(ol);
     each.appendChild(el('p', 'note', 'GenRank.com은 AI 답 기록, 휴관일은 공식 안내로 갑니다. 집중률' + (j !== i ? '(고른 날 → 권하는 날)' : '') + '은 높을수록 몰립니다.' + (unk ? ' 휴관일을 확인하지 못한 ' + unk + '곳은 가기 전에 직접 확인하세요.' : '')));
-    acts.hidden = false; $('kept').hidden = true; $('share').textContent = '일정 보내기'; $('ask').textContent = '1. 되물을 말 복사'; asked.hidden = true; $('card').textContent = '그림 보내기'; cur = { ps: ps, i: i, j: to };
+    acts.hidden = false; $('kept').hidden = true; $('share').textContent = '일정 보내기'; $('ask').textContent = '1. 되물을 말 복사'; asked.hidden = true; $('card').textContent = '그림 보내기'; $('ics').textContent = '캘린더 담기'; cur = { ps: ps, i: i, j: to };
   }
 
   // 페이지가 어제 만들어졌어도 지난 날짜는 권하지 않는다(한국 시간)
@@ -393,7 +379,7 @@
   function show() { (!fixed.hidden ? fixed : scene.hidden ? res : scene).scrollIntoView({ block: 'start', behavior: root.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
   function run(scroll, first) {
     if (!D) { waiting = true; say(failed ? '데이터를 불러오지 못했습니다' : '데이터를 불러오는 중입니다', failed ? '입력칸 아래의 다시 불러오기를 눌러 주세요. 붙여 넣은 글은 그대로 있습니다.' : '받는 대로 결과를 보여 줍니다.'); return; }
-    if (!first) drawSlips();
+    if (!first) drawSlips(); var ok = call.tidy(txt.value); if (ok !== txt.value) txt.value = ok;
     var sp = spans(txt.value, D.places), ps = sp.map(function (x) { return x.p; }), i = D.days.indexOf(day.value);
     if (!txt.value.trim()) { say('붙여 넣은 글이 없습니다', 'AI에게 받은 답을 붙여 넣거나 맨 위 질문의 답을 하나 눌러 보세요.'); }
     else if (!ps.length) {
@@ -431,7 +417,7 @@
     if (!cur) return;
     var t = askText(cur.ps, D.days, cur.i, cur.j), off = cur.ps.filter(function (p) { return p.c[cur.i] === 1; }).map(function (p) { return p.n; }), move = cur.j !== cur.i && better(cur.ps, cur.i, cur.j);
     var v = { d: D.days[cur.i], q: D.days[move ? cur.j : cur.i], n: cur.ps.map(function (p) { return p.n; }), s: off, h: (round && !round.weeks ? round.h : []).concat(off.length), t: t };
-    root.navigator.clipboard.writeText(t).then(function () {
+    call.copy(t).then(function () {
       b.textContent = '복사했습니다'; var ok = store(v, ASK); if (!ok) asking = v;
       askNote('쓰던 AI에 붙여 보내고, 새 답을 복사해 돌아와 "새 답 붙여넣기"를 누르세요.' + (ok ? ' 창을 닫아도 이어집니다.' : ''));
     }, function () { b.textContent = '복사하지 못했습니다'; });
@@ -468,6 +454,7 @@
     var k = b.dataset.day; day.value = D.days[k]; run(false);
     var n = res.querySelector('[data-day="' + k + '"]'); if (n) n.focus({ preventScroll: true });
   });
+  root.addEventListener('hashchange', function () { if (D && root.location.hash) { round = null; fromHash(); drawSlips(); } });
   $('paste').addEventListener('click', function () {
     var no = function () { txt.select(); tell('브라우저가 붙여넣기를 막았습니다. 입력칸에 직접 붙여 넣어 주세요.'); };
     if (!root.navigator.clipboard || !root.navigator.clipboard.readText) { no(); return; }
@@ -489,15 +476,13 @@
   function shareUrl() { return root.HOME_URL + '#d=' + D.days[cur.i] + '&p=' + cur.ps.map(function (p) { return encodeURIComponent(p.n); }).join('.'); }
   $('ics').addEventListener('click', function () {
     if (!cur) return;
-    var stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z', a = el('a');
-    a.href = URL.createObjectURL(new Blob([ics(D.days[cur.i], '서울 나들이: ' + cur.ps.map(function (p) { return p.n; }).slice(0, 3).join(', '), summary() + '\n출처: GenRank.com, 한국관광공사', root.HOME_URL, stamp)], { type: 'text/calendar' }));
-    a.download = '서울나들이-' + D.days[cur.i] + '.ics'; a.click();
+    var stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+    this.textContent = call.save(ics(D.days[cur.i], '서울 나들이: ' + cur.ps.map(function (p) { return p.n; }).slice(0, 3).join(', '), summary() + '\n출처: GenRank.com, 한국관광공사', root.HOME_URL, stamp), '서울나들이-' + D.days[cur.i] + '.ics', shareUrl());
   });
   $('share').addEventListener('click', function () {
     if (!cur) return;
     var b = this, t = summary(), u = shareUrl();
-    if (root.navigator.share) { root.navigator.share({ title: '서울 나들이 일정', text: t, url: u }).catch(function () {}); return; }
-    root.navigator.clipboard.writeText(t + '\n' + u).then(function () { b.textContent = '복사했습니다'; }, function () { b.textContent = '복사하지 못했습니다'; });
+    call.send(b, '서울 나들이 일정', t, u, '복사했습니다');
   });
 
   $('ask').addEventListener('click', function () {
@@ -538,12 +523,12 @@
   });
 
   function fromHash() {
-    var qm = /^#q=([\w-]+)$/.exec(root.location.hash);   // 질문 페이지에서 넘어온 주소
-    if (qm && D.qs.some(function (q) { return q.s === qm[1]; })) { qsel.value = qm[1]; return; }
-    var m = /^#d=(\d{4}-\d\d-\d\d)&p=(.+)$/.exec(root.location.hash); if (!m) return;
-    var names = m[2].split('.').map(function (x) { try { return decodeURIComponent(x); } catch (err) { return ''; } });
+    var h = call.hash(root.location.hash);   // 질문 페이지에서 넘어온 주소
+    if (h.q && D.qs.some(function (q) { return q.s === h.q; })) { qsel.value = h.q; return; }
+    if (!h.d || !h.p) return;
+    var names = h.p.split('.');
     var ok = D.places.filter(function (p) { return names.indexOf(p.n) >= 0; }); if (!ok.length) return;
-    txt.value = names.filter(function (n) { return ok.some(function (p) { return p.n === n; }); }).join(', '); day.value = m[1]; exnote.hidden = true; who.textContent = '받은 일정'; run(false);
+    txt.value = names.filter(function (n) { return ok.some(function (p) { return p.n === n; }); }).join(', '); day.value = h.d; exnote.hidden = true; who.textContent = '받은 일정'; run(false);
   }
 
   // 저장한 일정: 이 브라우저에 날짜, 장소 이름, 그때의 집중률과 휴관만 둔다. 붙여 넣은 글은 저장하지 않는다.
@@ -581,7 +566,8 @@
   root.bumbimLoad(root.PLAN_URL, net, function (state) {
     failed = state === 'failed'; if (failed && waiting) run(false);
   }, function (d) {
-    D = d; Array.prototype.forEach.call(slips.querySelectorAll('[data-slip]'), function (b) { doors.at[b.dataset.slip] = b.classList.contains('shut'); }); doors.q = qsel.querySelector('[selected]').value; shown = { q: doors.q, at: {} }; Array.prototype.forEach.call(slips.querySelectorAll('.door'), function (b) { shown.at[b.dataset.p] = b.className.split(' ')[1]; if (b.classList.contains('on')) knocked = +b.dataset.p; }); drawFresh(); drawSaved(); drawBack(); if (root.location.hash) fromHash(); if (qsel.value !== qsel.querySelector('[selected]').value) drawSlips();
+    D = d; Array.prototype.forEach.call(slips.querySelectorAll('[data-slip]'), function (b) { doors.at[b.dataset.slip] = b.classList.contains('shut'); }); doors.q = qsel.querySelector('[selected]').value; shown = { q: doors.q, at: {} }; Array.prototype.forEach.call(slips.querySelectorAll('.door'), function (b) { shown.at[b.dataset.p] = b.className.split(' ')[1]; if (b.classList.contains('on')) knocked = +b.dataset.p; }); var i0 = D.days.indexOf(day.value); if (i0 >= 0 && knocked >= 0) $('callbox')._st = { p: D.places[knocked], days: D.days, i: i0, weeks: D.weeks, week: D.wk[0] + '~' + D.wk[D.wk.length - 1].slice(5) }; drawFresh(); drawSaved(); drawBack(); if (root.location.hash) fromHash(); if (qsel.value !== qsel.querySelector('[selected]').value) drawSlips();
+    if (D.days.indexOf(day.value) >= 0 && D.days.indexOf(day.value) < todayIdx() && !root.location.hash) { day.value = D.days[todayIdx()]; run(false); }   // 만든 지 오래된 화면
     if (!cur) run(false, !waiting && txt.value === txt.defaultValue && day.value === day.defaultValue);
   });
 })(typeof window !== 'undefined' ? window : this);

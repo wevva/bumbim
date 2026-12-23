@@ -196,7 +196,7 @@ def find(text, table=None, spans=False):
     table = table or entries()
     pairs = sorted(((a, i) for i, x in enumerate(table) for a in x['alias']), key=lambda p: (-len(p[0]), p[0]))
     low, used, hit = text.lower(), [False] * len(text), {}
-    pos = [k for k, ch in enumerate(low) if ch not in ' \u00a0']   # 띄어쓰기를 뺀 글과 원래 자리
+    pos = [k for k, ch in enumerate(low) if ch not in ' \u00a0\u3000\t']   # 띄어쓰기를 뺀 글과 원래 자리
     tight = ''.join(low[k] for k in pos)
     for a, i in pairs:   # 다섯 글자 이상이면 '국립 중앙 박물관'처럼 띄어 써도 찾는다
         b = a.lower().replace(' ', '')

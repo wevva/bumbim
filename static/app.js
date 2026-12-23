@@ -30,8 +30,13 @@
   function bindShare() {
     var share = document.getElementById('share');
     if (share) share.addEventListener('click', function () {
-      if (navigator.share) { navigator.share({ title: document.title, url: location.href }).catch(function () {}); return; }
-      navigator.clipboard.writeText(location.href).then(function () { share.textContent = '주소를 복사했어요'; });
+      function old() {   // clipboard 가 없는 앱 안 브라우저
+        var a = document.createElement('textarea'), ok = false; a.value = location.href; a.style.cssText = 'position:fixed;top:0;opacity:0;font-size:16px'; document.body.appendChild(a); a.select();
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; } a.remove(); share.textContent = ok ? '주소를 복사했어요' : '복사하지 못했어요';
+      }
+      function copy() { try { navigator.clipboard.writeText(location.href).then(function () { share.textContent = '주소를 복사했어요'; }, old); } catch (e) { old(); } }
+      if (!navigator.share) { copy(); return; }
+      try { navigator.share({ title: document.title, url: location.href }).catch(function (e) { if (!e || e.name !== 'AbortError') copy(); }); } catch (e) { copy(); }
     });
   }
 

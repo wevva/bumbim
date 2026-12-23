@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from playwright.sync_api import sync_playwright
 
 SITE = (sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8765').rstrip('/')
-PAGES = ['/', '/map/', '/places/', '/method/', '/q/', '/q/travel-attractions-best-general-4/', '/p/POI091/', '/p/POI089/']
+PAGES = ['/', '/map/', '/places/', '/method/', '/q/', '/q/travel-attractions-best-general-4/', '/p/POI091/', '/p/POI089/', '/call/창덕궁/', '/call/국립현대미술관-서울관/']
 WIDTHS = [360, 390, 768, 1280]
 
 CHECK = """() => {

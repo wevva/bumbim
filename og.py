@@ -41,11 +41,29 @@ def make_all(rows, snap, out_dir):
     im = Image.new('RGB', (1200, 630), PAPER)
     d = ImageDraw.Draw(im)
     d.text((72, 60), '붐빔예보', font=font(34), fill=INK)
-    d.text((72, 160), 'AI가 추천한 서울,', font=font(92), fill=INK)
-    d.text((72, 280), '그날 문 여나요?', font=font(92), fill=INK)
-    d.text((72, 440), 'AI 답을 붙여 넣으면 쉬는 곳과 덜 몰리는 날을 찾아 줍니다', font=font(38, False), fill=INK)
+    d.text((72, 160), 'AI가 추천한 곳에서', font=font(80), fill=INK)
+    d.text((72, 265), '전화가 왔어요', font=font(80), fill=INK)
+    d.text((72, 390), '“저 그날 쉬어요.”', font=font(64), fill=LEVEL_COLOR['붐빔'])
+    d.text((72, 500), '가족에게 “이날 가자”고 보내기 전에 받아 보세요', font=font(38, False), fill=INK)
     d.text((72, 566), '출처: GenRank.com, 한국관광공사, 각 기관 공식 안내', font=font(22, False), fill=(90, 90, 90))
     im.save(os.path.join(out_dir, 'index.png'), optimize=True)
+
+
+def call_cards(places, out_dir):
+    """가족 대화방에 뜨는 그림: 어두운 전화 화면에 장소 이름."""
+    for n, p in enumerate(places):
+        im = Image.new('RGB', (1200, 630), INK)
+        d = ImageDraw.Draw(im)
+        mid = lambda y, t, f, c: d.text(((1200 - d.textlength(t, font=f)) / 2, y), t, font=f, fill=c)
+        mid(90, '전화가 왔어요', font(40), PAPER)
+        size = 104
+        while d.textlength(p['n'], font=font(size)) > 1040:
+            size -= 6
+        mid(170, p['n'], font(size), PAPER)
+        d.rectangle([420, 380, 780, 480], fill=(39, 103, 73))
+        mid(398, '받기', font(48), (255, 255, 255))
+        mid(550, '붐빔예보가 공식 휴관 안내를 대신 읽습니다 · 출처: GenRank.com', font(24, False), (207, 200, 186))
+        im.save(os.path.join(out_dir, f'call-{n}.png'), optimize=True)
 
 
 def question_cards(qlist, by_cd, snap, out_dir):

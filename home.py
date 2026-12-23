@@ -2,6 +2,7 @@
 비교는 언제나 같은 장소의 날짜끼리만 한다. 화면의 첫 결과는 여기서 HTML로 미리 만들고, 붙여넣은 뒤에는 static/plan.js 가 같은 규칙으로 다시 그린다."""
 import collections
 import datetime as dt
+import hashlib
 import html
 import json
 import os
@@ -26,6 +27,15 @@ def place_answers():
         return json.load(fh)
 
 
+def asset(name):
+    """파일 내용으로 만든 꼬리표. 새로 배포한 화면이 브라우저에 남은 옛 스크립트를 쓰지 않게 한다."""
+    return hashlib.sha1(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', name), 'rb').read()).hexdigest()[:8]
+
+
+def call_slug(n):
+    return n.replace(' ', '-')
+
+
 def plan_data(kall, snap, today, site):
     """plan.js 가 쓰는 데이터: 날짜 목록, 장소마다 별칭·날짜별 집중률·날짜별 휴관(1 쉼, 0 엶, null 모름).
     m = GenRank.com 답 원문에서 센 [추천한 AI 수, 추천한 답 수, 쉬는 요일을 맞게 말한 답 수(요일을 정해 쉬지 않으면 null)]."""
@@ -43,6 +53,7 @@ def plan_data(kall, snap, today, site):
         pl.append({'n': x['name'], 'a': x['alias'], 'k': x['knto'] if m else None, 'r': [round(m[d]) if d in m else None for d in days] if m else None,
                    'c': [None if v is None else int(v) for v in c], 'w': r.get('wd'), 't': r['txt'], 'p': r.get('part'), 'src': r.get('src'), 'by': r.get('by'), 'o': int(bool(r.get('open'))),
                    'u': f'{site}/p/{x["cd"]}/' if x['cd'] else None, 'g': f'{GR}/e/{quote(slug)}' if slug else None,
+                   'l': f'{site}/call/{quote(call_slug(x["name"]))}/' if r.get('src') else None,
                    'm': [a['ai'], a['n'], a['right']] if a else None})
     num = {p['n']: n for n, p in enumerate(pl)}
     sl = slips.load()
@@ -135,30 +146,90 @@ def door_list(data, q):
     return sorted(c, key=lambda x: (not data['places'][x]['src'], -c[x], x))[:6], c
 
 
-def knock_html(data, x, i):
-    """두드린 문의 대답. plan.js knockBox() 와 같은 문장."""
-    p, days = data['places'][x], [dt.date.fromisoformat(d) for d in data['days']]
-    c = p['c'][i]
-    k = next((k for k in range(i + 1, len(days)) if p['c'][k] == 0), None) if c == 1 else None
-    say = f'{day_ko(days[i])}에는 쉽니다' + (f'. 가장 가까운 여는 날은 {day_ko(days[k])}' if k is not None else '') if c == 1 else '휴관일을 확인하지 못했습니다' if c is None else '정해진 휴관일이 없습니다' if p['o'] else f'{day_ko(days[i])}에 엽니다'
-    a, b = place_told(p)
-    return (f'<p><b>{e(p["n"])}</b>, {say}. ' + (f'<a href="{e(p["src"])}" rel="noopener">{e(p["t"])}</a>' if p['src'] else '') + '</p>'
-            f'<p class="kt">' + (f'<a href="{p["g"]}" rel="noopener">{a}</a>' if p['g'] else a) + b + '</p>'
-            + (f'<button type="button" class="btn" data-d="{k}">그날로</button>' if k is not None else f'<a class="btn" href="https://map.naver.com/p/search/{quote(p["n"])}" rel="noopener">길찾기</a>'))
+def iam(n):
+    """이에요/예요. plan 화면의 call.js iam() 과 같은 규칙."""
+    c = ord(n[-1])
+    return n + ('이에요' if ((c - 0xAC00) % 28 if 0xAC00 <= c <= 0xD7A3 else n[-1] in '013678') else '예요')
+
+
+def next_open(p, i):
+    return next((k for k in range(i + 1, len(p['c'])) if p['c'][k] == 0), None) if p['c'][i] == 1 else None
+
+
+def call_lines(p, days, i, weeks):
+    """추천받은 장소가 전화로 하는 말. 추천 수는 GenRank.com 답, 쉬는 날은 공식 안내. call.js lines() 와 같은 문장."""
+    say = lambda d: f'{d.month}월 {d.day}일 {W[d.weekday()]}요일'
+    c, k = p['c'][i], next_open(p, i)
+    out = [f'여보세요, {iam(p["n"])}.']
+    out.append(f'AI가 {weeks}주 동안 저를 {p["m"][1]}번 추천했어요.' + ('' if p['m'][2] is None else f' 쉬는 요일을 맞게 알려 준 건 {p["m"][2]}번이고요.') if p['m'] else '요즘 AI 답에는 제가 안 나와요.')
+    out.append(f'그런데 저 {say(days[i])}에는 쉬어요.' if c == 1 else '제가 쉬는 날은 아직 확인되지 않았어요. 오기 전에 꼭 알아봐 주세요.' if c is None else '저는 정해진 휴관일이 없어요.' if p['o'] else f'{say(days[i])}에는 문 열어요.')
+    if c == 1:
+        out.append(f'{say(days[k])}에 오세요. 기다릴게요.' if k is not None else '앞으로 30일 안에는 여는 날을 찾지 못했어요.')
+    elif c == 0:
+        out.append('오기 전에 휴관 공지를 한 번만 더 봐 주세요.')
+    return out
+
+
+def call_html(data, p, i, one=None):
+    """전화 한 통. one = 첫 화면 주소(전화 페이지일 때). static/call.js draw() 와 같은 구조."""
+    days = [dt.date.fromisoformat(d) for d in data['days']]
+    k = next_open(p, i)
+    t = i if k is None else k
+    h = 'h1' if one else 'h2'
+    said = ''.join(f'<li class="{"no" if p["c"][i] == 1 and n == 2 else ""}">{e(x)}</li>' for n, x in enumerate(call_lines(p, days, i, data['weeks'])))
+    if k is None:
+        go = f'<a class="btn" href="https://map.naver.com/p/search/{quote(p["n"])}" rel="noopener">길찾기</a>'
+    elif one:
+        go = f'<a class="btn" href="{one}#d={data["days"][k]}&amp;p={quote(p["n"])}" rel="noopener">{day_ko(days[k])} 일정 보기</a>'
+    else:
+        go = f'<button type="button" class="btn" data-c="" data-d="{k}">{day_ko(days[k])}로 바꾸기</button>'
+    gr = f'<a href="{p["g"]}" rel="noopener">GenRank.com: AI {p["m"][0]}곳이 {p["m"][1]}번 추천</a> <span>측정 주 {data["wk"][0]}~{data["wk"][-1][5:]}</span>' if p['m'] and p['g'] else f'<a href="{p["g"]}" rel="noopener">GenRank.com에서 보기</a>' if p['g'] else '최근 AI 답에는 나오지 않음'
+    src = f'<a href="{e(p["src"])}" rel="noopener">{e(p["by"])} 안내</a>' if p['src'] else '가진 자료'
+    return (f'<section class="call ring" aria-labelledby="call-n"><p class="ct">전화가 왔어요</p><{h} id="call-n">{e(p["n"])}</{h}><p class="cd">{day_ko(days[i])}에 갈 곳</p>'
+            '<div class="cb"><button type="button" class="btn yes" data-c="take">받기</button><button type="button" class="btn" data-c="read">글로 보기</button><button type="button" class="btn" data-c="end">끊기</button></div>'
+            f'<ol class="said">{said}</ol><div class="ca">{go}<button type="button" class="btn" data-c="share">가족에게 이 전화 보내기</button>'
+            + ('<button type="button" class="btn" data-c="later">가기 전날 저녁 8시에 또 받기</button>' if t > 0 and p['c'][t] != 1 else '')
+            + f'</div><p class="cw">{gr}</p><p class="cn">장소가 직접 거는 전화가 아닙니다. 붐빔예보가 {src}를 대신 읽습니다.</p></section>')
+
+
+def caller(data, q, i):
+    """처음 전화를 거는 곳: 그날 쉬는 곳 가운데 가장 많이 추천된 곳."""
+    ls, _ = door_list(data, q)
+    return next((x for x in ls if data['places'][x]['c'][i] == 1), ls[0])
+
+
+def call_page(site, data, p):
+    """/call/<장소>/ 가족에게 보내는 전화 한 통. 날짜는 주소의 # 뒤에서 읽는다."""
+    days = [dt.date.fromisoformat(d) for d in data['days']]
+    i = next((n for n in range(1, len(days)) if p['c'][n] == 1), 1)
+    off = ', '.join(day_ko(d) for d, c in zip(days, p['c']) if c == 1)
+    x = data['places'].index(p)
+    qs = [q for q in data['qs'] if any(x in a[2] for a in q['a'])][:5]
+    ql = ''.join(f'<li><a href="{GR}/q/{quote(q["s"])}" rel="noopener">{e(q["t"])}</a> 답 {len(q["a"])}건 중 {sum(x in a[2] for a in q["a"])}건</li>' for q in qs)
+    st = {'p': p, 'days': data['days'], 'i': i, 'weeks': data['weeks'], 'week': f'{data["wk"][0]}~{data["wk"][-1][5:]}', 'one': 1}
+    return f'''<main class="one"><p class="note" id="late" role="status" hidden></p><div id="callbox">{call_html(data, p, i, site + "/")}</div>
+<h2>앞으로 30일 동안 쉬는 날</h2>
+<p>{off or "없습니다"}. <a href="{e(p["src"])}" rel="noopener">{e(p["t"])}</a></p>
+{f"<h2>AI가 이 질문에 {e(p['n'])} 추천</h2><ul>{ql}</ul><p class='note'>출처: GenRank.com, 측정 주 {st['week']}</p>" if ql else ""}
+<p><a class="btn" href="{site}/">내가 받은 AI 답도 확인하기</a></p></main>
+<script>window.HOME_URL={json.dumps(site + "/")};</script>
+<script type="application/json" id="one">{json.dumps(st, ensure_ascii=False).replace("<", chr(92) + "u003c")}</script>
+<script src="{site}/call.js?v={asset("call.js")}" defer></script>'''
 
 
 def doors_html(data, q, i):
     """장소 하나 = 문 하나. 쉬는 날이면 닫힌 문에 팻말이 걸린다."""
     ls, c = door_list(data, q)
-    on = next((x for x in ls if data['places'][x]['c'][i] == 1), ls[0])
+    on = caller(data, q, i)
     out = ''
     for x in ls:
         p = data['places'][x]
         s = p['c'][i]
         cls, lab, sign = ('shut', '쉬는 날', '쉽니다') if s == 1 else ('unk', '휴관일 확인 못 함', '모름') if s is None else ('open', '여는 날', '엽니다')
-        out += (f'<button type="button" class="door {cls}{" on" if x == on else ""}" data-p="{x}" aria-pressed="{"true" if x == on else "false"}" aria-label="{e(p["n"])}, {lab}, 답 {len(q["a"])}건 중 {c[x]}건이 추천">'
-                f'<b>{e(p["n"])}</b><span class="leaf"><em>{sign}</em></span><i>답 {c[x]}건</i></button>')
-    return f'<div class="doors intro" role="group" aria-label="AI가 추천한 곳의 문">{out}</div><div class="knock" id="knock" aria-live="polite">{knock_html(data, on, i)}</div>'
+        out += (f'<div class="dw"><button type="button" class="door {cls}{" on" if x == on else ""}" data-p="{x}" aria-pressed="{"true" if x == on else "false"}" aria-label="{e(p["n"])}, {lab}, 답 {len(q["a"])}건 중 {c[x]}건이 추천">'
+                f'<b>{e(p["n"])}</b><span class="leaf"><em>{sign}</em></span></button>'
+                + (f'<a href="{p["g"]}" rel="noopener">GenRank 답 {c[x]}건</a>' if p['g'] else f'<span>답 {c[x]}건</span>') + '</div>')
+    return f'<div class="doors intro" role="group" aria-label="AI가 추천한 곳의 문">{out}</div>'
 
 
 def fresh_text(data, q):
@@ -292,16 +363,17 @@ def render(site, snap, data, examples, stats, kfind, week_link, warn='', load_js
     assert ny['n'] == ny['shut']   # 첫 화면의 '모두'
     return f'''<header class="top">
 <p class="brand"><a href="{site}/">붐빔예보</a></p>
-<h1>AI가 추천한 서울, 그날 문 여나요?</h1>
-<p class="lede">“이날 가자”고 보내기 전에 문을 두드려 보세요.</p>
-<p class="hook">박물관·미술관을 권한 AI 답 {ny["shut"]}건 모두에 1월 1일 쉬는 곳이 있고, 그날 쉰다고 알려 준 답은 <b>{ny["told"]}건</b>입니다. <a href="{site}/method/">센 방법</a></p>
+<h1>AI가 추천한 곳에서 전화가 왔어요. “저 그날 쉬어요.”</h1>
+<p class="lede">부모님께 “여기 가요” 하기 전에 받아 보세요.</p>
+<p class="hook"><a href="{GR}/q/cultural-best-general-8" rel="noopener">박물관</a>·<a href="{GR}/q/cultural-best-general-9" rel="noopener">미술관</a>을 권한 AI 답 {ny["shut"]}건 모두에 1월 1일 쉬는 곳이 있고, 그날 쉰다고 알려 준 답은 <b>{ny["told"]}건</b>입니다. <a href="{site}/method/">센 방법</a></p>
 </header>
 <main class="home">{warn}
 <section id="saved" class="saved" aria-live="polite" hidden></section>
+<div id="callbox" class="callbox">{call_html(data, data["places"][caller(data, qi, i)], i)}</div>
 <div class="ask"><section id="odds" class="odds" aria-labelledby="odds-h">
 <div class="pick"><label for="qsel">AI에게 이렇게 물었나요?</label><input type="date" id="day" form="plan" aria-label="갈 날" {opts}><select id="qsel">{qopt}</select></div>
 <div id="slips">{slips_html(data, qi, i)}</div>
-<div class="fresh"><p><span id="fresh">{fresh_text(data, qi)}</span> <span id="nextwk">다음 답은 {week_ko(data["wk"][-1], 7)} 주</span></p><button class="btn" type="button" id="next">새 답 알림 받기</button></div>
+<div class="fresh"><p><a id="fresh" href="{GR}/q/{quote(qi["s"])}" rel="noopener">{fresh_text(data, qi)}</a> <span id="nextwk">다음 답은 {week_ko(data["wk"][-1], 7)} 주</span></p><button class="btn" type="button" id="next">새 답 알림 받기</button></div>
 </section>
 <form id="plan" aria-label="일정 확인">
 <p class="lab"><label for="txt">내가 받은 AI 답으로 확인하기</label><button class="btn" type="button" id="paste">복사한 답 붙여넣기</button></p>
@@ -335,7 +407,8 @@ def render(site, snap, data, examples, stats, kfind, week_link, warn='', load_js
 <script>window.PLAN_URL={json.dumps(site + "/plan.json")};window.HOME_URL={json.dumps(site + "/")};</script>
 <script>
 {load_js}</script>
-<script src="{site}/plan.js" defer></script>'''
+<script src="{site}/call.js?v={asset("call.js")}" defer></script>
+<script src="{site}/plan.js?v={asset("plan.js")}" defer></script>'''
 
 
 def places_page(site, data):

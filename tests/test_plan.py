@@ -113,6 +113,12 @@ class FindTest(unittest.TestCase):
         self.assertEqual((p['c'][0], p['r']), (1, None))
 
 
+def unfold(f):
+    """받은 캘린더 파일의 접힌 줄을 이어 읽는다(RFC 5545)."""
+    with open(f.value.path(), encoding='utf-8', newline='') as h:
+        return h.read().replace('\r\n ', '').replace('\r\n', '\n')
+
+
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -206,19 +212,19 @@ class BrowserTest(unittest.TestCase):
             self.example(k)
         self.assertLessEqual(self.pg.evaluate('document.documentElement.scrollHeight'), 2500)
         self.assertFalse([u for _, u, _ in self.reqs if 'wevva.github.io' in u], '배포된 파일을 부름')
-        self.assertTrue([u for _, u, _ in self.reqs if u == self.site + '/plan.js'])
+        self.assertTrue([u for _, u, _ in self.reqs if u.startswith(self.site + '/plan.js?v=')])
         self.assertNotIn('지금', self.pg.inner_text('body'))
 
     def test_first_html_same_as_js(self):
         ctx = self.b.new_context(java_script_enabled=False)
         p2 = ctx.new_page(); p2.goto(self.site + '/')
         norm = lambda t: ' '.join(t.split())
-        a = [norm(p2.text_content(q)).replace(' ', '') for q in ('#ans', '#res', '#slips')]
+        a = [norm(p2.text_content(q)).replace(' ', '') for q in ('#ans', '#res', '#slips', '#callbox')]
         opened = p2.locator('.stamp').count(); ctx.close()
         self.assertGreater(opened, 0)
         self.assertEqual(a[1], norm(self.pg.text_content('#res')).replace(' ', ''))
         self.pg.click('#plan button[type=submit]')   # 브라우저에서 다시 그린 장면도 같다
-        self.assertEqual(a, [norm(self.pg.text_content(q)).replace(' ', '') for q in ('#ans', '#res', '#slips')])
+        self.assertEqual(a, [norm(self.pg.text_content(q)).replace(' ', '') for q in ('#ans', '#res', '#slips', '#callbox')])
         self.assertEqual(opened, self.pg.locator('.stamp').count())
 
     def test_paste_stays_in_browser_and_is_text(self):
@@ -247,7 +253,7 @@ class BrowserTest(unittest.TestCase):
         self.assertIn('가장 나은 날', self.pg.inner_text('#res'))
         with self.pg.expect_download() as dl:
             self.pg.click('#ics')
-        t = open(dl.value.path(), encoding='utf-8').read()
+        t = unfold(dl)
         self.assertIn('BEGIN:VEVENT', t)
         self.assertIn('출처: GenRank.com', t)
         day = self.pg.input_value('#day')
@@ -271,7 +277,7 @@ class BrowserTest(unittest.TestCase):
         self.pg.set_viewport_size({'width': 1280, 'height': 720})
         for y in (0, 500, 900, 5000):
             self.pg.evaluate(f'scrollTo(0,{y})')
-            o, c = (self.pg.locator(q).bounding_box() for q in ('.ask', '#scene'))
+            o, c = (self.pg.locator(q).bounding_box() for q in ('.ask', '#callbox'))
             self.assertLess(abs(o['y'] - c['y']), 40)   # 두 칸이 같은 높이에서 시작
             a, b = (self.pg.locator(q).bounding_box() for q in ('#plan', '.links'))
             self.assertLessEqual(a['y'] + a['height'], b['y'], y)
@@ -437,7 +443,7 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.pg.input_value('#qsel'), 'cultural-best-general-8')
 
     def test_doors(self):
-        """문은 그 질문의 답에 많이 나온 곳이고, 두드리면 쉬는지와 가장 가까운 여는 날이 나온다."""
+        """문은 그 질문의 답에 많이 나온 곳이고, 두드리면 그곳에서 전화가 와 쉬는지와 가장 가까운 여는 날을 말한다. 문마다 GenRank.com 링크가 있다."""
         d = json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8')); n = len(self.reqs)
         for s in ('cultural-best-general-9', 'travel-attractions-best-general-2', d['qs'][-1]['s']):
             self.pg.select_option('#qsel', s); q = next(x for x in d['qs'] if x['s'] == s); i = d['days'].index(self.pg.input_value('#day'))
@@ -445,14 +451,55 @@ class BrowserTest(unittest.TestCase):
             self.assertEqual([int(x.get_attribute('data-p')) for x in self.pg.locator('.door').all()], ls)
             self.assertEqual(self.pg.locator('.door.shut').count(), sum(d['places'][x]['c'][i] == 1 for x in ls))
             for x in ls:
-                self.pg.click(f'.door[data-p="{x}"]'); p = d['places'][x]; t = self.pg.inner_text('#knock')
-                self.assertIn(p['n'], t); self.assertEqual('에는 쉽니다' in t, p['c'][i] == 1)
+                self.pg.click(f'.door[data-p="{x}"]'); p = d['places'][x]; self.pg.click('[data-c=read]'); t = self.pg.inner_text('.said')
+                self.assertEqual(t.split('\n'), home.call_lines(p, [D.fromisoformat(z) for z in d['days']], i, d['weeks']))
+                self.assertEqual('에는 쉬어요' in t, p['c'][i] == 1); self.assertEqual(p['g'], self.pg.get_attribute(f'.door[data-p="{x}"] + a', 'href')); self.pg.click('[data-c=end]')
         self.pg.select_option('#qsel', 'cultural-best-general-9'); self.pg.click('.door.shut >> nth=0')
-        x = int(self.pg.get_attribute('.door.on', 'data-p')); self.pg.click('#knock button')   # 가장 가까운 여는 날로
+        x = int(self.pg.get_attribute('.door.on', 'data-p')); self.pg.click('[data-c=read]'); self.pg.click('#callbox [data-d]')   # 가장 가까운 여는 날로
         j = d['days'].index(self.pg.input_value('#day')); self.assertGreater(j, i)
         self.assertEqual([d['places'][x]['c'][k] for k in range(i, j + 1)], [1] * (j - i) + [0])
-        self.assertIn('에 엽니다', self.pg.inner_text('#knock'))
+        self.assertFalse(self.pg.locator('.call.full').count())
+        self.assertIn('에는 문 열어요', self.pg.text_content('.said'))
         self.assertEqual((self.sent(n), self.errs), ([], []))
+
+    def test_call_same_as_js(self):
+        """98곳 × 30일의 전화 문장을 파이썬과 call.js 가 똑같이 만든다."""
+        d = data(); days = [D.fromisoformat(x) for x in d['days']]; f = os.path.join(self.tmp.name, 'call.json'); json.dump(d, open(f, 'w', encoding='utf-8'), ensure_ascii=False)
+        code = "const c=require(process.argv[1]),d=JSON.parse(require('fs').readFileSync(process.argv[2],'utf8'));console.log(JSON.stringify(d.places.map(p=>d.days.map((x,i)=>c.lines(p,d.days,i,d.weeks)))))"
+        out = subprocess.run(['node', '-e', code, os.path.join(APP, 'static', 'call.js'), f], capture_output=True, text=True, encoding='utf-8', check=True).stdout
+        self.assertEqual(json.loads(out), [[home.call_lines(p, days, i, d['weeks']) for i in range(30)] for p in d['places']])
+
+    def test_call_speaks_line_by_line(self):
+        """받으면 한 문장씩 말하고, 끊으면 멈춘다. 한국어 목소리가 없으면 글로 보여 준다."""
+        fake = """(() => { window.said = []; const v = [{lang: LANG}]; window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+          Object.defineProperty(window, 'speechSynthesis', {value: {getVoices: () => v, cancel() { window.cut = (window.cut || 0) + 1; }, speak(u) { said.push(u.text); window.last = u; }}}); })()"""
+        for lang, n in (('ko-KR', 1), ('en-US', 0)):
+            pg = self.b.new_page(viewport={'width': 390, 'height': 844}); pg.add_init_script(fake.replace('LANG', json.dumps(lang))); pg.goto(self.site + '/', wait_until='networkidle')
+            pg.click('[data-c=take]'); self.assertTrue(pg.locator('.call.full[role=dialog]').count())
+            self.assertEqual(len(pg.evaluate('said')), n)
+            if n:
+                self.assertEqual(pg.locator('.said .on').count(), 1); pg.evaluate('last.onend()'); self.assertEqual((pg.locator('.said .on').count(), len(pg.evaluate('said'))), (2, 2))
+                pg.keyboard.press('Escape'); pg.evaluate('last.onend()'); self.assertEqual(len(pg.evaluate('said')), 2)
+                self.assertFalse(pg.locator('.call.full').count()); self.assertEqual(pg.evaluate("document.activeElement.dataset.c"), 'take')
+            else:
+                self.assertEqual(pg.locator('.said .on').count(), pg.locator('.said li').count())
+            pg.close()
+
+    def test_call_page_for_family(self):
+        """가족이 받는 주소: 제목에 장소 이름, 날짜는 # 뒤. 지난 날짜면 알린다. 전날 저녁 8시 알림과 보내기."""
+        pg = self.b.new_page(viewport={'width': 390, 'height': 844}); errs = []; pg.on('pageerror', lambda x: errs.append(str(x)))
+        d = json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8')); p = next(x for x in d['places'] if x['n'] == '창덕궁'); u = p['l']
+        i = next(k for k in range(1, 30) if p['c'][k] == 1)
+        pg.goto(u + '#d=' + d['days'][i], wait_until='networkidle'); self.assertEqual(pg.title(), '창덕궁한테서 전화가 왔어요 | 붐빔예보')
+        pg.click('[data-c=read]'); self.assertIn('에는 쉬어요', pg.inner_text('.said')); self.assertFalse(pg.is_visible('#late'))
+        with pg.expect_download() as f:
+            pg.click('[data-c=later]')
+        t = unfold(f); j = next(k for k in range(i + 1, 30) if p['c'][k] == 0)
+        self.assertIn('DTSTART;VALUE=DATE:' + d['days'][j].replace('-', ''), t); self.assertIn('TRIGGER:-PT4H', t); self.assertIn('#d=' + d['days'][j], t)
+        pg.evaluate("Object.defineProperty(navigator, 'share', {value: v => { window.sent = v; return Promise.resolve(); }, configurable: true})"); pg.click('[data-c=share]')
+        self.assertEqual(pg.evaluate('sent.url'), u + '#d=' + d['days'][i]); self.assertIn('창덕궁', pg.evaluate('sent.title'))
+        pg.goto('about:blank'); pg.goto(u + '#d=2020-01-01', wait_until='networkidle'); self.assertIn('지난 날입니다', pg.inner_text('#late'))
+        self.assertEqual(errs, []); pg.close()
 
     def test_first_day_and_new_answers(self):
         """처음 날짜는 열흘 안의 새해 첫날이나 설날, 없으면 월요일. 새 답 날짜는 캘린더에 담긴다."""
@@ -463,7 +510,7 @@ class BrowserTest(unittest.TestCase):
         self.assertEqual(self.pg.inner_text('#fresh'), home.fresh_text(d, q))
         with self.pg.expect_download() as f:
             self.pg.click('#next')
-        t = open(f.value.path(), encoding='utf-8').read()
+        t = unfold(f)
         self.assertIn('DTSTART;VALUE=DATE:' + (dt.date.fromisoformat(d['wk'][-1]) + dt.timedelta(days=7)).strftime('%Y%m%d'), t); self.assertIn('#q=' + q['s'], t)
 
     def test_new_year_numbers(self):

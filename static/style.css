@@ -228,3 +228,4 @@ main > .gap:first-of-type, .gap { border: 2px solid var(--ink); padding: 14px 16
 /* 노란 칸과 주황 칸은 흰 글자가 안 읽혀 먹색으로 */
 .chip.l1, .strip li.l1, .heat td.l1, .gaptable td.l1, .chip.l2, .strip li.l2, .heat td.l2, .gaptable td.l2 { color: var(--ink); }
 .leaflet-control-attribution a { color: var(--ink) !important; }
+@media (max-width: 359px) { .links { grid-template-columns: repeat(2, auto); } .gaptable { font-size: 13px; } .gaptable th, .gaptable td { padding: 6px 4px; } }

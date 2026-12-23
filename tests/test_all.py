@@ -14,6 +14,7 @@ import re
 import shutil
 import sys
 import tempfile
+import urllib.parse
 import unittest
 
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -114,7 +115,7 @@ class BuildTest(unittest.TestCase):
             self.assertIn('출처: <a href="https://www.genrank.com/ko-kr"', h, f)
             self.assertNotRegex(h, r'grk_[0-9a-f]{20,}', f)
             for href in re.findall(r'href="https://example\.test/bumbim(/[^"#?]*)', h):
-                target = os.path.join(dist, href.lstrip('/'))
+                target = os.path.join(dist, urllib.parse.unquote(href.lstrip('/')))
                 if href.endswith('/'):
                     target = os.path.join(target, 'index.html')
                 self.assertTrue(os.path.exists(target), f'{f} → {href} 없음')

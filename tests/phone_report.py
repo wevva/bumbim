@@ -29,7 +29,7 @@ MEASURE = """() => {
   const top = q => { const e = document.querySelector(q); return e ? Math.round(e.getBoundingClientRect().top + scrollY) : null; };
   return { height: document.documentElement.scrollHeight, over: document.documentElement.scrollWidth - innerWidth, low: out[0], n: out.length,
     minFont: Math.min(...sizes), tap: tap.length ? Math.min(...tap) : null,
-    at: { pick: top('.pick'), odds: top('#odds-h'), doors: top('.doors'), knock: top('#knock'), scene: top('#scene-h'), told: top('.told'), txt: top('#txt'), cal: top('.cal') } };
+    at: { pick: top('.pick'), odds: top('#odds-h'), doors: top('.doors'), call: top('#callbox'), scene: top('#scene-h'), told: top('.told'), txt: top('#txt'), cal: top('.cal') } };
 }"""
 
 
@@ -46,14 +46,14 @@ def main():
             pg.wait_for_timeout(250)
             shots.append(Image.open(io.BytesIO(pg.screenshot())).convert('RGB'))
 
-        for path in ('/', '/places/', '/method/', '/q/cultural-best-general-9/', '/p/POI008/', '/map/'):
+        for path in ('/', '/places/', '/method/', '/q/cultural-best-general-9/', '/p/POI008/', '/call/%EC%B0%BD%EB%8D%95%EA%B6%81/', '/map/'):
             pg.goto(SITE + path, wait_until='load')
             pg.evaluate('document.fonts.ready')
             pg.wait_for_timeout(300)
             rows.append((path, pg.evaluate(MEASURE)))
         pg.goto(SITE + '/', wait_until='networkidle')
         snap()
-        snap('#scene')
+        pg.click('[data-c=read]'); snap(); pg.click('[data-c=end]')
         snap('#acts', 560)
         pg.evaluate("document.querySelector('#again').open = true"); pg.click('#weeks')
         snap('#fixed')
@@ -75,9 +75,9 @@ def main():
     at = rows[0][1]['at']
     md = ['# 휴대폰 화면에서 잰 값', '', '`python tests/phone_report.py`가 390×844 화면을 열어 잰 값입니다. 손으로 적은 숫자는 없습니다.', '',
           '![휴대폰 화면 여섯 장](screens.png)', '',
-          '윗줄: 질문과 날을 고르면 장소마다 여닫히는 문, 도장과 30일 달력, 장소 목록과 이어서 할 일. 아랫줄: 지난주 답과 이번 주 답 견주기, 장소를 못 찾았을 때, 자료를 받지 못했을 때.', '',
+          '윗줄: AI가 추천한 곳에서 걸려 온 전화, 받은 전화, 30일 달력과 이어서 할 일. 아랫줄: 지난주 답과 이번 주 답 견주기, 장소를 못 찾았을 때, 자료를 받지 못했을 때.', '',
           '## 첫 화면에서 나오는 순서', '', '| 무엇 | 위에서부터 |', '|---|---|']
-    for k, nm in (('pick', '질문과 갈 날 고르기'), ('odds', 'AI 답 몇 건에 쉬는 곳이 있나'), ('doors', '장소마다 문 하나, 여섯 개'), ('knock', '두드린 문의 대답'), ('txt', '내 답 붙여넣기'), ('scene', '고른 답에 찍힌 도장'), ('told', 'GenRank.com 답에서 센 추천 수와 맞힌 수'), ('cal', '30일 달력')):
+    for k, nm in (('call', '걸려 온 전화'), ('pick', '질문과 갈 날 고르기'), ('odds', 'AI 답 몇 건에 쉬는 곳이 있나'), ('doors', '장소마다 문 하나, 여섯 개'), ('txt', '내 답 붙여넣기'), ('scene', '고른 답에 찍힌 도장'), ('told', 'GenRank.com 답에서 센 추천 수와 맞힌 수'), ('cal', '30일 달력')):
         md.append(f'| {nm} | {at[k]:,}px |')
     md += ['', '## 페이지마다', '', '| 주소 | 길이 | 가로 넘침 | 가장 낮은 글자 대비 | 가장 작은 글자 | 가장 낮은 버튼 |', '|---|---|---|---|---|---|']
     for path, m in rows:
