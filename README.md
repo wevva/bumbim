@@ -10,6 +10,34 @@
 
 **찾은 사실**: 박물관·미술관을 추천해 달라는 두 질문의 AI 답 **48건 모두**에 1월 1일에 쉬는 곳이 있습니다. 그날 쉰다고 알려 준 답은 **0건**입니다. 질문에 날짜는 없었습니다. 월요일도 비슷합니다. 서울 장소가 나온 답 600건 중 **173건**에 월요일 쉬는 곳이 있고, 쉬는 요일을 한 곳이라도 맞게 알려 준 답은 그중 **14건**입니다. (측정 주 2026-11-29~12-20, 2026-12-23 계산)
 
+## 휴대폰 화면
+
+<img src="docs/screens.png" width="720" alt="휴대폰 화면 여섯 장: 걸려 온 전화, 받은 전화, 달력과 이어서 할 일, 두 주 견주기, 못 찾았을 때, 받지 못했을 때">
+
+배포본과 같은 코드를 390×844 크기의 크롬 엔진에서 열어 `tests/phone_report.py`로 찍은 화면입니다(그려 만든 시안 없음). 첫 화면에 보이는 글자를 위에서부터 그대로 옮기면 이렇습니다. 전화 화면에서 색을 채운 단추는 초록 [받기] 하나라서 무엇을 누를지 바로 보입니다.
+
+```
+ 42px  AI가 추천한 곳에서 전화가 왔어요. "저 그날 쉬어요."
+220px  ■ 먹색 전화 화면   국립현대미술관 서울관 · 1월 1일(금)에 갈 곳
+         [ 받기 ] 초록     [ 글로 보기 ] 테두리만
+         GenRank.com: AI 6곳이 48번 추천(링크) · 측정 주 2026-11-29~12-20
+494px  AI에게 이렇게 물었나요?  [2027-01-01]  [요즘 가볼 만한 미술관 추천해 줘 ▼]
+602px  1월 1일(금)에 가면 AI 답 24건 모두에 쉬는 곳이 있습니다
+       [월 28][화 29][수 30][목 31][금 1][토 2][일 3]
+721px  붉은 문 여섯(3칸×2줄), 문마다 "쉽니다" 팻말과 "GenRank 답 20건" 링크
+```
+
+[받기]를 누르면 화면 전체가 먹색 통화로 바뀌고 말하는 문장이 한 줄씩 뜹니다. "저 1월 1일 금요일에는 쉬어요"만 25px로 커집니다. 여는 날은 문짝이 젖혀지고 쉬는 날은 닫힌 붉은 문에 팻말이 걸립니다. 그림 파일 없이 CSS로 그렸습니다. 붉은색은 쉬는 날에만 쓰고 그림자·그라데이션·아이콘은 없습니다. 글꼴은 Pretendard, 제목 800, 본문 16px. 전체 2,406px, 가로 넘침 0px, 글자 대비 4.8:1 이상, 누르는 칸 40px 이상입니다. 폭 320~1,920px은 `tests/layout_check.py`와 `tests/test_matrix.py`가 봅니다.
+
+```css
+--paper: #f4f1ea; --ink: #161616; --soft: #5f5a52; --line: #d6d0c4;
+--l0: #2f855a; --l1: #c49600; --l2: #dc681c; --l3: #c43028;
+.call { background: var(--ink); color: var(--paper); padding: 16px 18px 12px; text-align: center; }
+.call .yes { background: #276749; border-color: #276749; color: #fff; }                         /* 받기 */
+.said { font-size: 20px; line-height: 1.45; font-weight: 700; } .said .no { font-size: 25px; }   /* 통화 자막 */
+.door.shut .leaf::before { background-color: var(--l3); border-right: 0; transform: none; }      /* 닫힌 문 */
+```
+
 ## 심사에서 확인할 곳
 
 | 누르거나 넣은 것 | 화면에 나오는 결과 |
@@ -22,7 +50,7 @@
 
 | 조건 | 코드 |
 |---|---|
-| 핵심 결과를 API 응답으로 | `GET /questions/{slug}/results` → `fetch_answers.py:19` → `slips.py:22` → 전화할 곳 고르기 `home.py:143`, 통화 문장의 추천 수와 맞힌 수 `home.py:159` |
+| 핵심 결과를 API 응답으로 | `GET /questions/{slug}/results` → `fetch_answers.py:19` → `slips.py:22` → 전화할 곳 고르기 `home.py:143`, 통화 문장의 추천 수와 맞힌 수 `home.py:159`. 누가 전화할지, 문 여섯 개, "24건 모두", "48번"이 모두 API 답에서 나옴. 휴관일은 GenRank.com에 없어 각 기관 공식 안내에서 읽음 |
 | 다른 데이터·기능 | `visit.py:16` 공식 휴관일, `home.py:39` 관광공사 30일 예보, `static/plan.js:314` 달력 |
 | 이어서 할 일 | `static/call.js:60` 가족에게 보내기, `static/call.js:68` 캘린더, `static/plan.js:345` 날짜 바꾸기, `static/plan.js:416` 되묻기 |
 | 다시 올 이유 | 저장한 날짜의 전날 저녁 8시에 다시 오는 전화, 이번 주 새로 추천한 곳과 [새 답 알림 받기](`static/plan.js:240`), 지난번 고른 질문의 새 결과(`static/plan.js:304`), 저장한 일정에서 바뀐 것(`static/plan.js:546`) |
@@ -31,6 +59,14 @@
 | 개별 주소·제목·공유 그림 | [/call/창덕궁/](https://wevva.github.io/bumbim/call/%EC%B0%BD%EB%8D%95%EA%B6%81/)처럼 전화 29통, [/q/cultural-best-general-9/](https://wevva.github.io/bumbim/q/cultural-best-general-9/)처럼 질문 59개, 장소 46개. `build.py:107`, sitemap |
 | 느린 응답·오류·빈 결과 | `build.py:67`. 문구는 아래 표 |
 | 키 | 환경변수에서만 읽음(`tests/test_all.py:200`) |
+
+**숫자 옆 GenRank.com 링크**: 첫 화면에 19개입니다(2026-12-24에 셈). 배포된 첫 HTML에서 그대로 옮기고 주소의 한글만 풀어 적었습니다.
+
+```html
+<a href="https://www.genrank.com/ko-kr/e/국립현대미술관-서울">GenRank.com: AI 6곳이 48번 추천</a> <span>측정 주 2026-11-29~12-20</span>
+<a href="https://www.genrank.com/ko-kr/e/리움미술관">GenRank 답 17건</a>
+<a href="https://www.genrank.com/ko-kr/q/cultural-best-general-9">이번 주 AI가 새로 추천한 곳 …</a>
+```
 
 ## 실행 방법
 
@@ -53,36 +89,6 @@ FAULT="genrank=500,seoul=timeout" python fetch.py   # 장애 주입: 지난 값 
 GenRank.com API 경로: `GET /api/v2/categories/{key}/rankings`(순위), `GET /api/v2/entities/{id}`(질문별·AI별 답), `GET /api/v2/questions/{slug}/results`(답 원문)
 
 필요한 것: Python 3.11+, Pillow(공유 그림), Playwright(화면 점검·시험), Node(파이썬과 plan.js 규칙 비교 시험).
-
-## 디자인과 휴대폰
-
-누구나 아는 휴대폰의 전화 화면을 그대로 빌렸습니다. 먹색 바탕에 장소 이름을 크게 적고 초록 [받기]를 둡니다. 받으면 화면 전체가 통화로 바뀌고 말하는 문장이 한 줄씩 뜹니다. 쉬는 날을 말하는 문장만 25px로 키웠습니다. 아래에는 장소마다 문을 하나씩 세웠습니다. 여는 날은 문짝이 젖혀지고 쉬는 날은 붉은 문에 팻말이 걸립니다. 그림 파일 없이 CSS로 그렸습니다. 붉은색은 쉬는 날에만 쓰고 카드 그림자·그라데이션·아이콘은 없습니다. 글꼴은 Pretendard, 제목은 800, 본문은 16px입니다. 390×844 화면을 `tests/phone_report.py`로 연 값입니다.
-
-| 위에서 | 보이는 것 |
-|---|---|
-| 220px | 걸려 온 전화와 [받기], [글로 보기](높이 46px) |
-| 494px | 갈 날과 질문 고르기(높이 44px) |
-| 602px | "1월 1일(금)에 가면 AI 답 24건 모두에 쉬는 곳이 있습니다" 두 줄, 그 아래 월~일 단추 |
-| 721px | 문 여섯 개(3칸 × 2줄), 문 높이 84px |
-| 1,220px | 내 답 붙여넣기 |
-| 1,401px | 도장 찍힌 답, 이어서 30일 달력(7칸) |
-
-첫 화면 전체 2,406px, 가로 넘침 0px, 가장 작은 글자 12px, 글자 대비 4.8:1 이상, 누르는 칸 40px 이상. 답 24건 표, 장소 목록, 되묻기는 접어 두었습니다. 폭 320~1,920px은 `tests/layout_check.py`와 `tests/test_matrix.py`가 봅니다. 첫 HTML의 `<style>`에 들어가는 규칙에서 옮겼습니다.
-
-```css
---paper: #f4f1ea; --ink: #161616; --soft: #5f5a52; --line: #d6d0c4;
---l0: #2f855a; --l1: #c49600; --l2: #dc681c; --l3: #c43028;
-.call { background: var(--ink); color: var(--paper); padding: 16px 18px 12px; text-align: center; }
-.call .yes { background: #276749; border-color: #276749; color: #fff; }                         /* 받기 */
-.said { font-size: 20px; line-height: 1.45; font-weight: 700; } .said .no { font-size: 25px; }   /* 통화 자막 */
-.call.full { position: fixed; inset: 0; z-index: 9; padding: 11vh 24px 24px; display: flex; flex-direction: column; }
-.doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 12px; margin: 6px 0 0; }
-.leaf::before { background: #cfc8ba; transform-origin: left; transform: rotateY(66deg); }        /* 젖혀진 문짝 */
-.door.shut .leaf::before { background-color: var(--l3); border-right: 0; transform: none; }      /* 닫힌 문 */
-.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin: 4px 0 14px; }
-```
-
-<img src="docs/screens.png" width="720" alt="휴대폰 화면 여섯 장: 걸려 온 전화, 받은 전화, 달력과 이어서 할 일, 두 주 견주기, 못 찾았을 때, 받지 못했을 때">
 
 ## 느리거나 비었거나 실패했을 때
 
@@ -207,6 +213,15 @@ GenRank.com 응답은 측정 주별로 저장해 다시 쓰고 새 주 측정이
 - 30일 막대: 평일은 옅은 회색, 주말은 먹색, 주말 중 가장 덜 몰릴 날만 초록에 테두리. 색을 늘리지 않고 혼잡 4단계 색을 그대로 씀
 - 맨 위 표에서 고르고 고른 답은 종이에 붉은 도장으로 보여 줌. 도장은 열 때 한 번 찍히고, 움직임을 줄인 기기에서는 바로 보임. 나머지는 상자 없이 굵은 선으로 입력, 결과, 찾은 사실을 나눔
 - **휴대폰(390px)**: 첫 화면 길이 2,406px(이전 약 13,800px). 30일 달력은 7칸에 높이 40px라 엄지로 누를 수 있음. 장소마다 이름과 상태, AI 추천 수, 휴관 규칙과 집중률을 세 줄로 쌓고 길찾기는 오른쪽. 900px가 넘으면 왼쪽에 표와 입력, 오른쪽에 결과. `tests/layout_check.py`로 360·390·768·1280px의 10개 페이지에서 가로 넘침 0, 콘솔 오류 0, 36px 미만 버튼 0을 확인
+- 첫 화면의 나머지 규칙
+
+```css
+.call.full { position: fixed; inset: 0; z-index: 9; padding: 11vh 24px 24px; display: flex; flex-direction: column; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin: 4px 0 14px; }
+.doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 12px; margin: 6px 0 0; }
+.leaf::before { background: #cfc8ba; transform-origin: left; transform: rotateY(66deg); }        /* 젖혀진 문짝 */
+```
+
 - 속도: 첫 화면은 지도를 부르지 않음. 요청 4개, 받는 자원 122KB(390px, 캐시 없음, 로컬에서 3회 측정)
 
 | 휴대폰: 첫 화면 | 휴대폰: 장소 페이지 | 휴대폰: 센 방법 |
@@ -237,7 +252,7 @@ GenRank.com 응답은 측정 주별로 저장해 다시 쓰고 새 주 측정이
 
 **후보 셋 중 하나를 골랐습니다.** 나들이 장소 × 실시간 혼잡도, 한국 AI와 일본 AI의 쇼핑 목록 비교, AI 추천 제품 × 최저가였습니다. 쇼핑 목록은 AI끼리 견주는 형식으로 보일 수 있었고 가격 비교는 이미 흔했습니다. 나들이 안은 API로 서울 장소가 충분히 나오는지 확인하고 시작했습니다.
 
-**심사평을 보고 고쳤습니다.** 1~6차는 2026-12-22, 7~12차는 12-23의 기록입니다.
+**심사평을 보고 고쳤습니다.** 1~6차는 2026-12-22, 7~12차는 12-23, 13차는 12-24의 기록입니다.
 
 | 제출 | 점수(80점 만점) | 그때 넣은 것 | 결과를 보고 바꾼 것 |
 |---|---|---|---|
@@ -253,6 +268,7 @@ GenRank.com 응답은 측정 주별로 저장해 다시 쓰고 새 주 측정이
 | 10차 | 70.7 | "AI가 고쳤나" 견주기, README 앞쪽 정리 | 첫 화면이 예시부터 보여 주고 휴대폰 화면을 확인할 자료가 없다는 평 → 질문과 날짜로 바로 고르는 첫 화면, AI 답을 여닫히는 문으로, README 앞쪽에 CSS와 실측 배치 |
 | 11차 | 72.1 | AI 답 하나를 문 하나로, 질문 26개 고르기 | 첫 화면에 설명이 많고 다시 올 이유가 흐리다는 평 → 장소마다 문 하나, [새 답 알림 받기] |
 | 12차 | 72.6 | 장소마다 문 하나, "48건 모두, 0건" | 표현은 좋지만 새롭지 않고 쓰는 사람이 넓다는 평 → 장소가 거는 전화, 부모님께 보내는 주소, 문과 전화마다 GenRank.com 링크 |
+| 13차 | 75.9 | 장소가 거는 전화, 가족에게 보내는 주소 | 새로움은 여섯 심사위원이 모두 인정. 휴대폰 화면을 직접 본 근거와 숫자 옆 링크를 찾지 못했다는 평 → 화면 그림과 보이는 글자, 배포된 링크를 README 앞으로 |
 
 **5차 뒤에 첫 화면을 새로 만들었습니다.** "대신 갈 곳"은 롯데월드타워 대신 방이동 생태경관 보전지역처럼 어색한 짝을 냈고, 서로 견줄 수 없는 집중률을 견주고 있었습니다. 그래서 같은 장소의 날짜 비교와 휴관일로 바꿨습니다. 만들기 전에 AI 답이 휴관일을 정말 빠뜨리는지 원문으로 먼저 확인했습니다.
 
