@@ -216,6 +216,10 @@ class DesignTest(unittest.TestCase):
         css = ''.join(open(os.path.join(APP, 'static', n), encoding='utf-8').read() for n in ('style.css', 'home.css'))
         for bad in ['gradient', 'box-shadow', 'backdrop-filter', 'border-left', 'text-shadow']:
             self.assertNotIn(bad, css, bad)
+        # 첫 HTML만 읽어도 색·글꼴·여백이 정해져 있다(style.css를 기다리지 않는다)
+        src = open(os.path.join(APP, 'build.py'), encoding='utf-8').read()
+        self.assertEqual(src.count('base=base_css'), 2)
+        self.assertIn('--l3: #c43028', css.split('\n.warn')[0]); self.assertIn('Pretendard', css.split('\n.warn')[0])
         # 색 토큰은 종이·먹·회색·선 4개 + 혼잡 4단계 4개
         tokens = re.findall(r'--(paper|ink|soft|line|l0|l1|l2|l3):\s*(#[0-9a-f]{6})', css)
         self.assertEqual(len(tokens), 8)

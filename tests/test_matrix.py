@@ -323,6 +323,11 @@ class NetCase(Site):
         """받기: 스크립트와 스타일 주소에 내용 꼬리표가 있어 옛 파일과 섞이지 않는다"""
         h = open(os.path.join(self.dist, 'index.html'), encoding='utf-8').read(); self.assertEqual(len(re.findall(r'(?:call|plan)\.js\?v=[0-9a-f]{8}', h)), 2); self.assertRegex(h, r'style\.css\?v=[0-9a-f]{8}')
 
+    def test_base_style_first(self):
+        """받기: 색·글꼴·여백 규칙이 첫 HTML에 있어 style.css를 못 받아도 종이색 바탕과 굵은 제목이 그대로다"""
+        for path in ('/', '/call/' + os.listdir(os.path.join(self.dist, 'call'))[0] + '/'):
+            pg = self.open(path, route=('**/style.css*', lambda r: r.abort())); self.assertEqual(pg.evaluate("getComputedStyle(document.body).backgroundColor + getComputedStyle(document.body).fontSize"), 'rgb(244, 241, 234)16px')
+
     def test_no_script(self):
         """받기: 자바스크립트가 꺼져도 누가 무엇이라 말했는지 읽힌다"""
         pg = self.open('/', java_script_enabled=False); self.assertIn('쉬어요', pg.inner_text('.said'))

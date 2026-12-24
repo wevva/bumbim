@@ -104,7 +104,7 @@ LOAD_JS = '''// 자료(plan.json) 받기와 화면 안내. 문구는 첫 HTML의
 '''
 
 
-def page(title, desc, path, body, og='og/index.png', extra_head=''):
+def page(title, desc, path, body, og='og/index.png', extra_head='', base=''):
     url = SITE + path
     return f'''<!doctype html>
 <html lang="ko">
@@ -122,7 +122,7 @@ def page(title, desc, path, body, og='og/index.png', extra_head=''):
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="{SITE}/style.css?v={home.asset("style.css")}">
+{base}<link rel="stylesheet" href="{SITE}/style.css?v={home.asset("style.css")}">
 {extra_head}
 </head>
 <body>
@@ -408,10 +408,11 @@ def build():
     if not kall:
         warn += '<p class="warn" role="status">한국관광공사 예보를 받지 못했습니다. 휴관일은 그대로 확인할 수 있고 덜 몰리는 날은 보여 주지 못합니다.</p>'
     body = home.render(SITE, snap, pdata, examples, ans, kfind, len(qlist), warn, LOAD_JS, again) + footer(snap)
+    base_css = '<style>\n' + open(os.path.join(HERE, 'static', 'style.css'), encoding='utf-8').read().split('\n.warn')[0] + '</style>\n'   # 색·글꼴·여백은 style.css가 오기 전에 첫 HTML에서 정해진다
     first_css = open(os.path.join(HERE, 'static', 'home.css'), encoding='utf-8').read()   # 도장·달력 스타일은 HTML 안에 넣어 먼저 그린다
     open(os.path.join(DIST, 'index.html'), 'w', encoding='utf-8').write(
         page('AI가 추천한 곳에서 전화가 왔어요. “저 그날 쉬어요.” | 붐빔예보',
-             'AI가 추천한 서울 명소가 직접 전화해 그날 쉬는지, 언제 여는지 말해 줍니다. 가족에게 전화째 보낼 수 있습니다.', '/', body, extra_head=f'<style>\n{first_css}</style>'))
+             'AI가 추천한 서울 명소가 직접 전화해 그날 쉬는지, 언제 여는지 말해 줍니다. 가족에게 전화째 보낼 수 있습니다.', '/', body, extra_head=f'<style>\n{first_css}</style>', base=base_css))
     for d_, title, desc_, b_ in [
             ('places', f'서울 {len(pdata["places"])}곳 휴관일 | 붐빔예보', '경복궁은 화요일, 창덕궁은 월요일. 공식 안내에서 읽은 서울 명소의 휴관일과 출처.', home.places_page(SITE, pdata)),
             ('method', '어떻게 셌나: AI 답과 휴관일 | 붐빔예보', 'AI 답 원문에서 휴관일을 말했는지 센 방법과 한계, 같은 장소의 날짜 비교 결과.', home.method_page(SITE, ans, kfind, snap)),
@@ -427,7 +428,7 @@ def build():
         open(os.path.join(d_, 'index.html'), 'w', encoding='utf-8').write(
             page(f'{p["n"]}한테서 전화가 왔어요 | 붐빔예보', f'{rec}. 가려는 날 문을 여는지 전화로 말해 줍니다. {p["t"]}.', p['l'][len(SITE):],
                  '<header class="top"><p class="brand"><a href="' + SITE + '/">붐빔예보</a></p></header>' + home.call_page(SITE, pdata, p) + footer(snap),
-                 og=f'og/call-{n}.png', extra_head=f'<style>\n{first_css}</style>'))
+                 og=f'og/call-{n}.png', extra_head=f'<style>\n{first_css}</style>', base=base_css))
 
     # ── 장소별 페이지
     for r in rows:
