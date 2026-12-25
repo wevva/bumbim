@@ -102,7 +102,7 @@ def gr_get(path, week_dir, **params):
 
 
 def latest_week():
-    """이번 주 측정이 끝났는지 /runs 로 보고, 순위가 나온 가장 최근 주를 돌려준다."""
+    """순위(/categories/{key}/rankings)를 한 줄만 받아 순위가 나온 가장 최근 측정 주를 돌려준다."""
     tmp = os.path.join(CACHE, 'genrank', '_runs_' + dt.datetime.now(KST).strftime('%Y%m%d%H'))
     r = gr_get('/categories/places-travel-attractions/rankings', tmp, limit='1')
     return r['meta'].get('week_start') or r.get('week_start')
