@@ -408,6 +408,7 @@ def render(site, snap, data, examples, stats, kfind, week_link, warn='', load_js
 <script>
 {load_js}</script>
 <script src="{site}/call.js?v={asset("call.js")}" defer></script>
+<script src="{site}/ear.js?v={asset("ear.js")}" defer></script>
 <script src="{site}/plan.js?v={asset("plan.js")}" defer></script>'''
 
 

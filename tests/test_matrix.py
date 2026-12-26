@@ -483,6 +483,80 @@ class AndroidCase(EngineBase):
 
 # ── 문서 전체 ──
 @needs_data
+class EarCase(Site):
+    LOOK, EAR, FLAT, DOWN, FRONT = (0, 45, 0), (80, 80, 0), (0, 2, 0), (0, 178, 0), (0, 85, 0)
+    SAY = """(() => { window.said = []; const s = { speaking: false, pending: false, getVoices: () => [{ lang: 'ko-KR', name: 'k' }], cancel() {}, resume() {}, speak(u) { said.push(u.text); } };
+      Object.defineProperty(window, 'speechSynthesis', { value: s }); window.SpeechSynthesisUtterance = function (t) { this.text = t; }; })()"""
+
+    def ring(self, **kw):
+        pg = self.open('/', init=self.SAY, **kw); pg.click('.door >> nth=1'); return pg
+
+    def hold(self, pg, p, ms=700):
+        for _ in range(ms // 50):
+            pg.evaluate("p => dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: p[0], beta: p[1], gamma: p[2] }))", list(p)); pg.wait_for_timeout(50)
+
+    def test_ear(self):
+        """귀: 보다가 귀에 대면 받고 말이 나온다"""
+        pg = self.ring(); self.hold(pg, self.LOOK, 1000); self.assertIn('귀에 대면', pg.inner_text('.ct')); self.hold(pg, self.EAR); self.assertTrue(pg.is_visible('.call.full.talk')); self.assertIn('여보세요', pg.evaluate('said[0]'))
+
+    def test_left_ear(self):
+        """귀: 왼쪽 귀에 대도 받는다"""
+        pg = self.ring(); self.hold(pg, self.LOOK, 1000); self.hold(pg, (-85, 75, 0)); self.assertTrue(pg.is_visible('.call.talk'))
+
+    def test_just_looking(self):
+        """귀: 화면을 보며 세우거나 조금 흔들어서는 받지 않는다"""
+        pg = self.ring(); [self.hold(pg, p, 500) for p in (self.LOOK, self.FRONT, (15, 60, 8), (-20, 50, -10), (0, 30, 0))]; self.assertTrue(pg.is_visible('.call.full.ring'))
+
+    def test_from_table(self):
+        """귀: 탁자에 눕혀 둔 것을 집어 들기만 해서는 받지 않는다"""
+        pg = self.ring(); self.hold(pg, self.FLAT, 1000); self.hold(pg, self.FRONT); self.assertTrue(pg.is_visible('.call.full.ring'))
+
+    def test_face_down(self):
+        """귀: 통화 중에 엎으면 끊긴다"""
+        pg = self.ring(); self.hold(pg, self.LOOK, 1000); self.hold(pg, self.EAR); self.hold(pg, self.DOWN, 900); self.assertFalse(pg.evaluate("document.documentElement.classList.contains('oncall')")); self.assertTrue(pg.is_visible('.call.ring'))
+
+    def test_in_bed(self):
+        """귀: 누워서 올려다보는 사람의 전화는 끊지 않는다"""
+        pg = self.ring(); self.hold(pg, (0, 150, 0), 1800); self.assertTrue(pg.is_visible('.call.full'))
+
+    def test_quick_pass(self):
+        """귀: 잠깐 스친 자세로는 받지 않는다"""
+        pg = self.ring(); self.hold(pg, self.LOOK, 1000); self.hold(pg, self.EAR, 150); self.hold(pg, self.LOOK, 300); self.assertTrue(pg.is_visible('.call.full.ring'))
+
+    def test_no_sensor(self):
+        """귀: 센서 값이 비어 있는 컴퓨터에서는 안내도 뜨지 않는다"""
+        pg = self.ring(); pg.evaluate("dispatchEvent(new DeviceOrientationEvent('deviceorientation', {}))"); self.assertEqual(pg.inner_text('.ct'), '전화가 왔어요'); pg.click('[data-c=take]'); self.assertTrue(pg.is_visible('.call.talk'))
+
+    def test_iphone(self):
+        """귀: 허락 창이 필요한 아이폰에서는 묻지 않고 단추로 받는다"""
+        pg = self.open('/', init=self.SAY + "; window.asked = 0; DeviceOrientationEvent.requestPermission = () => { asked++; return Promise.resolve('denied'); }"); pg.click('.door >> nth=1'); self.hold(pg, self.LOOK, 300); self.assertEqual([pg.evaluate('asked'), pg.inner_text('.ct')], [0, '전화가 왔어요']); pg.click('[data-c=take]'); self.assertTrue(pg.is_visible('.call.talk'))
+
+    def test_after_end(self):
+        """귀: 끊은 뒤에 휴대폰을 움직여도 다시 받지 않는다"""
+        pg = self.ring(); self.hold(pg, self.LOOK, 1000); pg.keyboard.press('Escape'); self.hold(pg, self.EAR); self.assertEqual(pg.evaluate('said.length'), 0); self.assertFalse(pg.is_visible('.call.full'))
+
+    def test_second_call(self):
+        """귀: 끊고 다른 문을 눌러도 다시 귀로 받는다"""
+        pg = self.ring(); self.hold(pg, self.LOOK, 1000); self.hold(pg, self.EAR); pg.keyboard.press('Escape'); pg.wait_for_timeout(100); pg.click('.door >> nth=2'); self.hold(pg, self.LOOK, 1000); self.hold(pg, self.EAR); self.assertTrue(pg.is_visible('.call.full.talk'))
+
+    def test_no_file(self):
+        """귀: ear.js 를 못 받아도 단추로 받는다"""
+        pg = self.ring(route=('**/ear.js*', lambda r: r.abort())); pg.click('[data-c=take]'); self.assertTrue(pg.is_visible('.call.talk'))
+
+    def test_narrow(self):
+        """귀: 폭 320px에서도 안내가 한 줄이고 넘치지 않는다"""
+        pg = self.ring(viewport={'width': 320, 'height': 568}); self.hold(pg, self.LOOK, 300); self.assertLess(pg.evaluate("document.querySelector('.ct').offsetHeight"), 32); self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+
+    def test_cheek(self):
+        """귀: 귀에 댄 채 통화하는 동안에는 뺨이 단추를 누르지 못하고, 떼면 다시 눌린다"""
+        pe = "getComputedStyle(document.querySelector('.call [data-c=end]')).pointerEvents"
+        pg = self.ring(); self.hold(pg, self.LOOK, 1000); self.hold(pg, self.EAR, 800); self.assertEqual(pg.evaluate(pe), 'none'); self.hold(pg, self.LOOK, 200); self.assertEqual(pg.evaluate(pe), 'auto'); pg.click('.call.talk [data-c=end]'); self.assertFalse(pg.evaluate("document.documentElement.classList.contains('oncall')"))
+
+    def test_cheek_sensor_stops(self):
+        """귀: 귀에 댄 사이 센서가 멈춰도 잠시 뒤 단추가 눌린다"""
+        pg = self.ring(); self.hold(pg, self.LOOK, 1000); self.hold(pg, self.EAR, 800); pg.wait_for_timeout(900); pg.click('.call.talk [data-c=end]'); self.assertFalse(pg.evaluate("document.documentElement.classList.contains('oncall')"))
+
+
 class DocCase(Site):
     def files(self):
         return [f for f in glob.glob(os.path.join(self.dist, '**', '*.html'), recursive=True)]

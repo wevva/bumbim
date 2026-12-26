@@ -150,7 +150,7 @@
       if (ev.shiftKey && doc.activeElement === a) { ev.preventDefault(); z.focus(); } else if (!ev.shiftKey && doc.activeElement === z) { ev.preventDefault(); a.focus(); }
     });
   }
-  function ring(box, from) { box._rang = Date.now(); full(box, from); buzz([400, 200, 400]); var s = box.firstElementChild; s.classList.remove('bz'); void s.offsetWidth; s.classList.add('bz'); box.querySelector('[data-c=take]').focus({ preventScroll: true }); }
+  function ring(box, from) { box._rang = Date.now(); full(box, from); buzz([400, 200, 400]); var s = box.firstElementChild; s.classList.remove('bz'); void s.offsetWidth; s.classList.add('bz'); try { if (root.bumbimEar) root.bumbimEar(box); } catch (err) { /* 센서가 막힌 기기 */ } box.querySelector('[data-c=take]').focus({ preventScroll: true }); }
   api.draw = draw; api.mount = mount; api.ring = ring; api.hangUp = shut; api.copy = copy; api.send = send; api.save = save; root.bumbimCall = api;
   try { if (synth) synth.getVoices(); } catch (err) { synth = null; }
   root.addEventListener('pagehide', stop);

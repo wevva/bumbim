@@ -222,6 +222,7 @@ def build():
     shutil.copy(os.path.join(HERE, 'static', 'app.js'), DIST)
     shutil.copy(os.path.join(HERE, 'static', 'plan.js'), DIST)
     shutil.copy(os.path.join(HERE, 'static', 'call.js'), DIST)
+    shutil.copy(os.path.join(HERE, 'static', 'ear.js'), DIST)
     open(os.path.join(DIST, '.nojekyll'), 'w').close()
 
     ci = snap['crowd_info']
