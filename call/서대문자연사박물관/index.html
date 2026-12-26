@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>서대문자연사박물관한테서 전화가 왔어요 | 붐빔예보</title>
+<meta name="description" content="AI가 4주 동안 10번 추천한 서대문자연사박물관. 가려는 날 문을 여는지 전화로 말해 줍니다. 매주 월요일, 1월 1일, 설날·추석 휴관.">
+<link rel="canonical" href="https://wevva.github.io/bumbim/call/%EC%84%9C%EB%8C%80%EB%AC%B8%EC%9E%90%EC%97%B0%EC%82%AC%EB%B0%95%EB%AC%BC%EA%B4%80/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="서대문자연사박물관한테서 전화가 왔어요 | 붐빔예보">
+<meta property="og:description" content="AI가 4주 동안 10번 추천한 서대문자연사박물관. 가려는 날 문을 여는지 전화로 말해 줍니다. 매주 월요일, 1월 1일, 설날·추석 휴관.">
+<meta property="og:url" content="https://wevva.github.io/bumbim/call/%EC%84%9C%EB%8C%80%EB%AC%B8%EC%9E%90%EC%97%B0%EC%82%AC%EB%B0%95%EB%AC%BC%EA%B4%80/">
+<meta property="og:image" content="https://wevva.github.io/bumbim/og/call-21.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+/* 붐빔예보: 종이색 바탕 + 먹색 글자 + 서울시 혼잡도 4단계 색. 장식은 쓰지 않는다. */
+:root {
+  --paper: #f4f1ea; --ink: #161616; --soft: #5f5a52; --line: #d6d0c4;
+  --l0: #2f855a; --l1: #c49600; --l2: #dc681c; --l3: #c43028;
+  --w: 1080px;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 16px/1.6 "Pretendard Variable", Pretendard, -apple-system, "Malgun Gothic", sans-serif;
+  word-break: keep-all;
+}
+a { color: inherit; text-underline-offset: 3px; }
+.top, main, .foot { max-width: var(--w); margin: 0 auto; padding: 0 20px; }
+.top { padding-top: 18px; border-bottom: 2px solid var(--ink); padding-bottom: 18px; }
+.brand { margin: 0 0 10px; font-weight: 800; letter-spacing: .02em; }
+.brand a { text-decoration: none; }
+h1 { font-size: clamp(26px, 5.4vw, 40px); line-height: 1.25; margin: 0 0 10px; font-weight: 800; letter-spacing: -.02em; }
+.h1sub { display: inline-block; font-size: .62em; font-weight: 700; color: var(--soft); }
+.lede { margin: 0; color: var(--soft); max-width: 42em; }
+h2 { font-size: 19px; margin: 28px 0 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+</style>
+<link rel="stylesheet" href="https://wevva.github.io/bumbim/style.css?v=22e66519">
+<style>
+/* ── 첫 화면. 390px 휴대폰을 먼저 정하고 900px부터 두 칸으로 넓힌다 ──
+   순서: 걸려 온 전화 → 질문과 날짜 고르기 → 그 주 단추 → 문 여섯(두드리면 전화가 옴) → 이번 주 새 답 → 붙여넣기 → 도장 찍힌 답 → 30일 달력 → 장소 목록 → 이어서 할 일
+   엄지로 누르는 칸은 40px 이상, 달력은 7칸에 40px. 붉은색은 쉬는 날에만 쓴다. 잰 값: docs/phone.md ── */
+.top { padding: 12px 20px 11px; } .top .brand { margin-bottom: 4px; } .top h1 { margin-bottom: 4px; }
+.mv h2.move { font-size: 16.5px; line-height: 1.35; }
+.foot { line-height: 1.5; margin-top: 14px; }
+.home { padding-bottom: 0; } .links { margin-top: 12px; }
+/* 맨 위: 질문과 날짜를 고르면 AI가 권한 곳의 문이 여닫힌다 */
+.odds { padding: 14px 0 0; }
+.pick { display: grid; grid-template-columns: minmax(0, 1fr) 142px; gap: 6px 8px; align-items: center; }
+.pick label { font-weight: 700; } .pick select { grid-column: 1 / -1; }
+.go2 { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; } .go2 .main { flex: 0 1 180px; }
+.pick select, .pick input { font: inherit; height: 44px; min-width: 0; width: 100%; border: 1.5px solid var(--ink); border-radius: 0; background: #fffdf7; color: var(--ink); padding: 0 8px; }
+.odds h2 { margin: 14px 0 8px; padding: 0; border: 0; font-size: clamp(24px, 6.4vw, 34px); line-height: 1.25; letter-spacing: -.02em; }
+.odds h2 b { color: var(--l3); white-space: nowrap; }
+.slips { display: grid; grid-template-columns: 38px repeat(6, minmax(0, 1fr)); gap: 3px; align-items: center; }
+.slips .wd, .slips .wk { font-size: 12px; color: var(--soft); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.slips .wd, .slips .no { text-align: center; }
+.slips .no { color: var(--soft); }
+/* 장소 하나 = 문 하나. 이름패, 문틀, 문짝. 쉬는 날이면 문이 닫히고 팻말이 걸린다 */
+.lede { max-width: 34em; } .hook { margin: 8px 0 0; font-size: 15px; line-height: 1.45; } .hook b { color: var(--l3); font-size: 1.25em; }
+.doors { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 12px; margin: 6px 0 0; }
+.door { font: inherit; color: var(--ink); background: none; border: 0; border-radius: 0; padding: 0; cursor: pointer; display: grid; grid-template-rows: 31px 84px; width: 100%; text-align: center; }
+.door b { display: grid; place-items: center; font-size: 13px; line-height: 1.2; letter-spacing: -.04em; word-break: keep-all; }
+.dw > a, .dw > span { display: block; min-height: 26px; font-size: 12px; text-align: center; color: var(--soft); padding-top: 3px; border-top: 3px solid var(--ink); }   /* 문턱. 누르면 GenRank.com의 그 장소 */
+.leaf { position: relative; display: block; margin: 0 14px; border: 3px solid var(--ink); border-bottom: 0; background: #fffdf7; perspective: 260px; }
+.leaf::before { content: ""; position: absolute; inset: 0; background: #cfc8ba; border-right: 2px solid var(--ink); transform-origin: left; transform: rotateY(66deg); }
+.door.shut .leaf::after { content: ""; position: absolute; right: 7px; top: 72%; width: 6px; height: 6px; border-radius: 50%; background: #fffdf7; }   /* 손잡이 */
+.leaf em { position: absolute; font-style: normal; font-weight: 800; letter-spacing: -.03em; font-size: 13px; right: 5px; bottom: 6px; }
+.door.shut b { color: var(--l3); } .door.shut .leaf { border-color: #a82620; } .door.shut + a, .door.shut + span { border-color: #a82620; }
+.door.shut .leaf::before { background-color: var(--l3); border-right: 0; transform: none; }
+.door.shut em { right: auto; left: 50%; bottom: auto; top: 23px; translate: -50% 0; rotate: -4deg; padding: 3px 7px; background: #fffdf7; color: #a82620; font-size: 15px; white-space: nowrap; }
+.door.shut em::before { content: ""; position: absolute; left: 50%; top: -11px; width: 1px; height: 11px; background: #fffdf7; }   /* 팻말 끈 */
+.door.unk .leaf { border-style: dashed; border-bottom: 0; } .door.unk .leaf::before { display: none; } .door.unk em { inset: 0; display: grid; place-items: center; color: var(--soft); }
+.door.on b { text-decoration: underline; text-underline-offset: 3px; }
+.door:hover .leaf { outline: 2px solid var(--ink); outline-offset: 2px; } .door:focus-visible { outline: 3px solid var(--l2); outline-offset: 2px; }
+/* 전화. 이 화면에서 유일하게 어두운 곳이라 먼저 눈에 들어온다. 휴대폰에서 받으면 화면 전체가 된다(.full) */
+.callbox { margin: 14px 0 0; } .callbox:not(:has(.full)) { overflow-x: clip; }   /* 벨이 흔들릴 때 화면이 옆으로 밀리지 않게 */
+.call { background: var(--ink); color: var(--paper); padding: 16px 18px 12px; text-align: center; }
+.call p { margin: 0; } .call .ct { font-size: 14px; } .call #call-n { margin: 2px 0; padding: 0; border: 0; font-size: 27px; line-height: 1.25; letter-spacing: -.02em; }
+.call .cd { font-size: 15px; } .cb, .ca { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.call .btn { margin: 0; min-height: 46px; background: none; border-color: var(--paper); color: var(--paper); } .call .btn:hover { background: #38342e; }
+.call .cb .btn { flex: 1 1 0; max-width: 170px; font-size: 17px; font-weight: 800; } .call .yes, .call .yes:hover { background: #276749; border-color: #276749; color: #fff; }
+.said { list-style: none; margin: 14px 0 0; padding: 0; font-size: 20px; line-height: 1.45; font-weight: 700; } .said li { margin: 0 0 8px; } .said li:not(.on) { visibility: hidden; }
+.said .no { font-size: 25px; line-height: 1.3; }
+.call .cw, .call .cn { font-size: 13px; line-height: 1.5; color: #cfc8ba; }
+.call.ring .said, .call.ring .ca, .call.talk .yes, .call.talk [data-c=read], .call.ring:not(.full) [data-c=end], .one .call.ring [data-c=end] { display: none; }
+.call.full { outline: 0; position: fixed; inset: 0; z-index: 9; overflow: auto; padding: 11vh 24px 24px; display: flex; flex-direction: column; } .full .cw { margin-top: auto; } .full.ring .cb, .one .ring .cb { margin-top: auto; } .full.ring .cw, .one .ring .cw { margin-top: 0; } .cw span { white-space: nowrap; } .full #call-n, .one #call-n { font-size: 36px; } .oncall { overflow: hidden; }
+.full .ca .btn, .one .ca .btn { flex: 1 1 100%; } .one { max-width: 560px; overflow-x: clip; } .one .call { margin: 0 -20px; padding: 10vh 24px 18px; min-height: 82vh; min-height: 82svh; display: flex; flex-direction: column; } .one .cw { margin-top: auto; }
+@media (prefers-reduced-motion: no-preference) { .call.bz, .one .call.ring { animation: bz .7s linear 2; } .talk .on { animation: say .25s ease-out; } }
+@keyframes bz { 0%, 60%, 100% { transform: none; } 10%, 30%, 50% { transform: translateX(-3px); } 20%, 40% { transform: translateX(3px); } }
+@keyframes say { from { opacity: 0; transform: translateY(6px); } }
+.all { margin: 0; } .home .again { margin-top: 8px; padding-top: 0; border-top-width: 1.5px; } .home .plan li { padding-top: 5px; padding-bottom: 5px; } .all summary, .again summary { min-height: 40px; display: flex; align-items: center; font-weight: 700; cursor: pointer; } .all summary::after, .again summary::after { content: "펼치기"; margin-left: auto; font-size: 13px; font-weight: 600; color: var(--soft); } .all[open] > summary::after, .again[open] > summary::after { content: "접기"; }
+.all summary::-webkit-details-marker, .again summary::-webkit-details-marker { display: none; }
+.fresh { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; margin: 4px 0 0; } .fresh p { margin: 0; font-size: 14px; line-height: 1.4; } #nextwk { display: block; color: var(--soft); }
+@media (prefers-reduced-motion: no-preference) {
+  .doors.intro .shut .leaf::before, .door.shut.turn .leaf::before { animation: slam .4s cubic-bezier(.3, 0, .2, 1) backwards; }
+  .doors.intro .shut em, .door.shut.turn em { animation: hang .5s ease-out backwards .32s; transform-origin: 50% -11px; }
+  .door.open.turn .leaf::before { animation: swing .5s cubic-bezier(.2, .7, .2, 1); }
+  .door.knk .leaf { animation: knk .32s linear; } .door.shut.knk em { animation: sway .7s ease-out; transform-origin: 50% -11px; }
+}
+@keyframes slam { from { transform: rotateY(66deg); } }
+@keyframes swing { from { transform: none; background-color: #c43028; } }
+@keyframes hang { from { opacity: 0; transform: rotate(16deg); } 60% { transform: rotate(-7deg); } }
+@keyframes knk { 20%, 60% { transform: translateX(-2px); } 40%, 80% { transform: translateX(2px); } }
+@keyframes sway { 25% { transform: rotate(9deg); } 55% { transform: rotate(-6deg); } 80% { transform: rotate(3deg); } }
+/* 펼친 표: 문 하나 = AI 답 하나. 여는 날은 문짝이 젖혀져 안이 보이고, 쉬는 곳이 있으면 붉은 문이 닫힌다 */
+.slips .s { position: relative; font: inherit; height: 42px; padding: 0; border: 2px solid var(--ink); border-bottom-width: 3px; border-radius: 0; background: #fffdf7; color: var(--ink); cursor: pointer; perspective: 110px; }
+.slips .s::before { content: ""; position: absolute; inset: 0; background: #cfc8ba; border-right: 2px solid var(--ink); transform-origin: left; transform: rotateY(62deg); }
+.slips .s b { position: absolute; inset: 0 0 0 40%; display: grid; place-items: center; font-size: 12px; font-weight: 700; letter-spacing: -.04em; }
+.slips .s.shut { border-color: var(--l3); background: #f9e4dc; color: #a82620; }
+.slips .s.shut::before { background: #f9e4dc; border-right: 0; transform: none; }
+.slips .s.shut::after { content: ""; position: absolute; right: 3px; top: calc(50% - 2px); width: 5px; height: 5px; border-radius: 50%; background: var(--l3); }
+.slips .s.shut b { inset: 0 7px 0 0; font-size: 13px; }
+.slips .s:hover { outline: 2px solid var(--ink); outline-offset: 1px; }
+.slips .s:focus-visible { outline: 3px solid var(--l2); outline-offset: 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .slips.intro .s.shut::before, .slips .s.shut.turn::before { animation: shut .38s cubic-bezier(.3, 0, .2, 1) backwards; }
+  .slips .s.turn:not(.shut)::before { animation: open .45s cubic-bezier(.2, .7, .2, 1); }
+  .slips.intro .s.shut::before { animation-delay: .35s; }
+}
+@keyframes shut { from { transform: rotateY(62deg); } }
+@keyframes open { from { transform: none; background: #f9e4dc; } }
+/* 고른 날이 든 주. 날을 누르면 문이 여닫힌다 */
+.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin: 0 0 6px; }
+.week .d { font: inherit; min-height: 42px; padding: 0; border: 0; border-radius: 0; background: #fffdf7; color: var(--ink); line-height: 1.2; cursor: pointer; }
+.week .d b, .week .d i { display: block; font-style: normal; font-size: 13px; font-variant-numeric: tabular-nums; }
+.week .d b { font-size: 14px; } .week .shut { background: #f9e4dc; } .week .shut i { color: #a82620; font-weight: 700; }
+.week .d.sel, .week .d.sel i { background: var(--ink); color: #fffdf7; }
+.week .d:disabled { opacity: .45; cursor: default; } .week .d:focus-visible { outline: 3px solid var(--l2); outline-offset: 1px; }
+.odds .note { margin: 4px 0 0; }
+/* 붙여 넣은 답 위에 쉬는 날 도장 */
+.scene { padding: 14px 0 0; scroll-margin-top: 8px; }
+.scene .note { margin: 6px 0 0; }
+.scene .who { margin: 0 0 4px; font-size: 14px; color: var(--soft); }
+.scene h2 { margin: 0 0 8px; font-size: clamp(17px, 4.7vw, 24px); line-height: 1.25; letter-spacing: -.02em; }
+.scene h2 b { color: var(--l3); white-space: nowrap; }
+.paper { background: #fffdf7; border: 1.5px solid var(--ink); padding: 4px 16px; }
+.paper p { display: flow-root; margin: 0; padding: 9px 0; font-size: 16px; line-height: 1.5; border-bottom: 1px solid var(--line); }
+.paper p:last-child { border-bottom: 0; }
+.told { margin: 10px 0 0; font-size: 16px; line-height: 1.5; }
+.told b { color: var(--l3); font-size: 1.2em; }
+.told:empty { display: none; }
+.hit { font-weight: 800; font-size: 1.12em; }
+.hit.shut { color: var(--l3); }
+.stamp {
+  float: right; clear: right; margin: 1px 4px 1px 14px; padding: 2px 8px 3px; border: 3px solid var(--l3); outline: 1px solid var(--l3); outline-offset: 2px;
+  color: var(--l3); font-size: 19px; font-weight: 800; line-height: 1.1; text-align: center; transform: rotate(-6deg); white-space: nowrap;
+}
+.stamp small { display: block; font-size: 12px; font-weight: 700; }
+.paper p:nth-child(even) .stamp { transform: rotate(4deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .stamp { animation: stamp .24s cubic-bezier(.2, .9, .3, 1) backwards .25s; }
+  .paper p:nth-child(2) .stamp { animation-delay: .4s; } .paper p:nth-child(3) .stamp { animation-delay: .55s; } .paper p:nth-child(n+4) .stamp { animation-delay: .7s; }
+}
+@keyframes stamp { from { opacity: 0; scale: 1.7; } }
+/* 30일 달력: 쉬는 곳이 있는 날만 붉은 글자, 고른 날은 먹색으로 채움, 권하는 날은 초록 테두리 */
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin: 4px 0 14px; }
+.cal .wd { font-size: 13px; color: var(--soft); text-align: center; }
+.cal .d { font: inherit; color: var(--ink); background: #fffdf7; border: 0; border-radius: 0; padding: 2px 0; min-height: 40px; cursor: pointer; text-align: center; line-height: 1.2; display: grid; align-content: center; }
+.cal .d b { display: block; font-size: 16px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.cal .d i:empty { display: none; }
+.cal .d i { display: block; font-style: normal; font-size: 12px; font-weight: 700; min-height: 14px; }
+.cal .d.shut { background: #f9e4dc; }
+.cal .d.shut i { color: #a82620; }
+.cal .d.best { outline: 3px solid var(--l0); outline-offset: -3px; }
+.cal .d.best i { color: #216a44; }
+.cal .d.sel, .cal .d.sel i { background: var(--ink); color: #fffdf7; }
+.cal .d:hover:not(.sel) { background: #e7e2d6; }
+.cal .d:disabled { opacity: .45; cursor: default; }
+.cal .d:focus-visible { outline: 3px solid var(--l2); outline-offset: 1px; }
+@media (min-width: 900px) {
+  .door { grid-template-rows: 32px 112px; } .leaf { margin: 0 20px; } .odds h2 { font-size: 30px; }
+  .home { display: grid; grid-template-columns: 400px minmax(0, 1fr); column-gap: 56px; align-items: start; }
+  .saved { grid-column: 1 / -1; }
+  .ask { grid-column: 1; } .scene, .fixed, .res, .acts, .again { grid-column: 2; } .saved, .links { grid-column: 1 / -1; }
+  .saved { grid-row: 1; } .callbox { grid-column: 2; grid-row: 2; } .ask { grid-row: 2 / span 6; } .home { grid-template-rows: repeat(6, auto) 1fr auto; }   /* 왼쪽이 더 길어도 오른쪽 칸은 위에서 시작 */ #plan { border-bottom: 0; }
+  .fixed { grid-row: 3; } .scene { grid-row: 4; } .res { grid-row: 5; } .acts { grid-row: 6; } .again { grid-row: 7; } .links { grid-row: 8; column-gap: 56px; }
+}
+</style>
+</head>
+<body>
+<header class="top"><p class="brand"><a href="https://wevva.github.io/bumbim/">붐빔예보</a></p></header><main class="one"><p class="note" id="late" role="status" hidden></p><div id="callbox"><section class="call ring" aria-labelledby="call-n"><p class="ct">전화가 왔어요</p><h1 id="call-n">서대문자연사박물관</h1><p class="cd">12월 28일(월)에 갈 곳</p><div class="cb"><button type="button" class="btn yes" data-c="take">받기</button><button type="button" class="btn" data-c="read">글로 보기</button><button type="button" class="btn" data-c="end">끊기</button></div><ol class="said"><li class="">여보세요, 서대문자연사박물관이에요.</li><li class="">AI가 4주 동안 저를 10번 추천했어요. 쉬는 요일을 맞게 알려 준 건 1번이고요.</li><li class="no">그런데 저 12월 28일 월요일에는 쉬어요.</li><li class="">12월 29일 화요일에 오세요. 기다릴게요.</li></ol><div class="ca"><a class="btn" href="https://wevva.github.io/bumbim/#d=2026-12-29&amp;p=%EC%84%9C%EB%8C%80%EB%AC%B8%EC%9E%90%EC%97%B0%EC%82%AC%EB%B0%95%EB%AC%BC%EA%B4%80" rel="noopener">12월 29일(화) 일정 보기</a><button type="button" class="btn" data-c="share">가족에게 이 전화 보내기</button><button type="button" class="btn" data-c="later">가기 전날 저녁 8시에 또 받기</button></div><p class="cw"><a href="https://www.genrank.com/ko-kr/e/%EC%84%9C%EB%8C%80%EB%AC%B8%EC%9E%90%EC%97%B0%EC%82%AC%EB%B0%95%EB%AC%BC%EA%B4%80" rel="noopener">GenRank.com: AI 3곳이 10번 추천</a> <span>측정 주 2026-11-29~12-20</span></p><p class="cn">장소가 직접 거는 전화가 아닙니다. 붐빔예보가 <a href="https://namu.sdm.go.kr/" rel="noopener">서대문자연사박물관 안내</a>를 대신 읽습니다.</p></section></div>
+<h2>앞으로 30일 동안 쉬는 날</h2>
+<p>12월 28일(월), 1월 1일(금), 1월 4일(월), 1월 11일(월), 1월 18일(월), 1월 25일(월). <a href="https://namu.sdm.go.kr/" rel="noopener">매주 월요일, 1월 1일, 설날·추석 휴관</a></p>
+<h2>AI가 이 질문에 서대문자연사박물관 추천</h2><ul><li><a href="https://www.genrank.com/ko-kr/q/cultural-best-general-8" rel="noopener">국내 박물관 중에 가볼 만한 곳 추천해 줘</a> 답 24건 중 5건</li><li><a href="https://www.genrank.com/ko-kr/q/educational-attractions-families-ko" rel="noopener">가족이 가기 좋은 교육적 명소는?</a> 답 15건 중 5건</li></ul><p class='note'>출처: GenRank.com, 측정 주 2026-11-29~12-20</p>
+<p><a class="btn" href="https://wevva.github.io/bumbim/">내가 받은 AI 답도 확인하기</a></p></main>
+<script>window.HOME_URL="https://wevva.github.io/bumbim/";</script>
+<script type="application/json" id="one">{"p": {"n": "서대문자연사박물관", "a": ["서대문자연사박물관"], "k": "서대문자연사박물관", "r": [51, 100, 100, 65, 57, 83, 52, 45, 26, 34, 57, 38, 36, 33, 27, 38, 42, 68, 54, 47, 62, 53, 33, 53, 75, 55, 53, 56, 61, null], "c": [0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1], "w": 0, "t": "매주 월요일, 1월 1일, 설날·추석 휴관", "p": null, "src": "https://namu.sdm.go.kr/", "by": "서대문자연사박물관", "o": 0, "u": null, "g": "https://www.genrank.com/ko-kr/e/%EC%84%9C%EB%8C%80%EB%AC%B8%EC%9E%90%EC%97%B0%EC%82%AC%EB%B0%95%EB%AC%BC%EA%B4%80", "l": "https://wevva.github.io/bumbim/call/%EC%84%9C%EB%8C%80%EB%AC%B8%EC%9E%90%EC%97%B0%EC%82%AC%EB%B0%95%EB%AC%BC%EA%B4%80/", "m": [3, 10, 1]}, "days": ["2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09", "2027-01-10", "2027-01-11", "2027-01-12", "2027-01-13", "2027-01-14", "2027-01-15", "2027-01-16", "2027-01-17", "2027-01-18", "2027-01-19", "2027-01-20", "2027-01-21", "2027-01-22", "2027-01-23", "2027-01-24", "2027-01-25"], "i": 1, "weeks": 4, "week": "2026-11-29~12-20", "one": 1}</script>
+<script src="https://wevva.github.io/bumbim/call.js?v=b097e344" defer></script><footer class="foot">
+<p>출처: <a href="https://www.genrank.com/ko-kr" rel="noopener">GenRank.com</a> (AI 추천 <a href="https://www.genrank.com/ko-kr/c/places-cultural" rel="noopener">박물관·문화 명소</a>·<a href="https://www.genrank.com/ko-kr/c/places-travel-attractions" rel="noopener">관광 명소</a>, 측정 주 2026-12-20) · 서울특별시 실시간 도시데이터(혼잡도, 2026-12-27 00:35 기준) · 한국관광공사 관광지 집중률 방문자 추이 예측(30일, 공공데이터포털) · 만든 사람 <a href="https://github.com/wevva/bumbim">github.com/wevva/bumbim</a></p>
+<details><summary>숫자의 뜻</summary>
+<p>"AI 추천"은 AI 서비스 6곳(ChatGPT, 네이버 AI 브리핑, 네이버 AI탭, Claude, Gemini, 구글 AI 개요)에 같은 질문을 했을 때 이 장소를 말한 곳의 수입니다. 장소의 품질이나 방문객 순위가 아닙니다.</p>
+<p>혼잡도는 서울시가 휴대전화 기지국 등으로 추정한 값이고, 집중률은 한국관광공사가 이동통신 방문자 데이터로 예측한 값입니다(높을수록 몰림). 집중률은 같은 곳의 날짜끼리만 견줍니다.</p></details>
+</footer>
+</body>
+</html>

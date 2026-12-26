@@ -1,0 +1,65 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//bumbim//KO
+X-WR-CALNAME:붐빔예보 주말
+X-WR-TIMEZONE:Asia/Seoul
+REFRESH-INTERVAL;VALUE=DURATION:PT6H
+X-PUBLISHED-TTL:PT6H
+BEGIN:VEVENT
+UID:bumbim-20270101-19@wevva.github.io
+DTSTAMP:20261226T160513Z
+DTSTART;TZID=Asia/Seoul:20270101T190000
+DTEND;TZID=Asia/Seoul:20270101T191500
+SUMMARY:이번 주말 붐빔예보
+DESCRIPTION:AI가 많이 보내는데 붐비는 편: 롯데월드타워·
+ 석촌호수\, 코엑스·별마당 도서관\, 롯데월드·잠실\n12
+ 월 27일 0시에 여유였던 AI 추천 장소: 국립중앙박물관\, 
+ 코엑스·별마당 도서관\, 남산·N서울타워\n사람은 몰리
+ 는데 AI는 말하지 않는 곳: 잠실역\, 홍대입구역(2호선)\,
+  이태원 관광특구\n토요일보다 일요일이 덜 몰리는 곳(
+ 같은 장소의 관광공사 예측): 남산·N서울타워\, 롯데월
+ 드·잠실\, 코엑스·별마당 도서관\, 롯데월드타워·석촌
+ 호수\, 창덕궁·종묘\, 경복궁\n혼잡 2026-12-27 00:35 기준\, 
+ AI 측정 주 2026-12-20. 출처: GenRank.com\, 서울시 실시간 도
+ 시데이터\, 한국관광공사\nhttps://wevva.github.io/bumbim/
+URL:https://wevva.github.io/bumbim/
+END:VEVENT
+BEGIN:VEVENT
+UID:bumbim-20270102-9@wevva.github.io
+DTSTAMP:20261226T160513Z
+DTSTART;TZID=Asia/Seoul:20270102T090000
+DTEND;TZID=Asia/Seoul:20270102T091500
+SUMMARY:토요일 아침 붐빔예보
+DESCRIPTION:AI가 많이 보내는데 붐비는 편: 롯데월드타워·
+ 석촌호수\, 코엑스·별마당 도서관\, 롯데월드·잠실\n12
+ 월 27일 0시에 여유였던 AI 추천 장소: 국립중앙박물관\, 
+ 코엑스·별마당 도서관\, 남산·N서울타워\n사람은 몰리
+ 는데 AI는 말하지 않는 곳: 잠실역\, 홍대입구역(2호선)\,
+  이태원 관광특구\n토요일보다 일요일이 덜 몰리는 곳(
+ 같은 장소의 관광공사 예측): 남산·N서울타워\, 롯데월
+ 드·잠실\, 코엑스·별마당 도서관\, 롯데월드타워·석촌
+ 호수\, 창덕궁·종묘\, 경복궁\n혼잡 2026-12-27 00:35 기준\, 
+ AI 측정 주 2026-12-20. 출처: GenRank.com\, 서울시 실시간 도
+ 시데이터\, 한국관광공사\nhttps://wevva.github.io/bumbim/
+URL:https://wevva.github.io/bumbim/
+END:VEVENT
+BEGIN:VEVENT
+UID:bumbim-20270103-9@wevva.github.io
+DTSTAMP:20261226T160513Z
+DTSTART;TZID=Asia/Seoul:20270103T090000
+DTEND;TZID=Asia/Seoul:20270103T091500
+SUMMARY:일요일 아침 붐빔예보
+DESCRIPTION:AI가 많이 보내는데 붐비는 편: 롯데월드타워·
+ 석촌호수\, 코엑스·별마당 도서관\, 롯데월드·잠실\n12
+ 월 27일 0시에 여유였던 AI 추천 장소: 국립중앙박물관\, 
+ 코엑스·별마당 도서관\, 남산·N서울타워\n사람은 몰리
+ 는데 AI는 말하지 않는 곳: 잠실역\, 홍대입구역(2호선)\,
+  이태원 관광특구\n토요일보다 일요일이 덜 몰리는 곳(
+ 같은 장소의 관광공사 예측): 남산·N서울타워\, 롯데월
+ 드·잠실\, 코엑스·별마당 도서관\, 롯데월드타워·석촌
+ 호수\, 창덕궁·종묘\, 경복궁\n혼잡 2026-12-27 00:35 기준\, 
+ AI 측정 주 2026-12-20. 출처: GenRank.com\, 서울시 실시간 도
+ 시데이터\, 한국관광공사\nhttps://wevva.github.io/bumbim/
+URL:https://wevva.github.io/bumbim/
+END:VEVENT
+END:VCALENDAR
