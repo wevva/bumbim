@@ -7,6 +7,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -643,6 +644,79 @@ class DocCase(Site):
         for f in glob.glob(os.path.join(self.dist, '**', '*'), recursive=True):
             if f.endswith(('.html', '.js', '.json', '.css', '.ics', '.xml')):
                 t = open(f, encoding='utf-8').read(); self.assertNotRegex(t, r'grk_[0-9a-f]{12,}|serviceKey=|C:\\\\Users|/Users/KH', f)
+
+
+# ── 날짜가 지난 뒤 ──
+def shifted(dst, day):
+    """받아 둔 자료의 날짜만 day 로 옮긴 사본. 예보 값은 그대로 두고 날짜만 민다(시험용)."""
+    src = os.path.join(APP, 'data'); snap = json.load(open(os.path.join(src, 'snapshot.json'), encoding='utf-8')); kall = json.load(open(os.path.join(src, 'knto.json'), encoding='utf-8'))
+    gap = dt.date.fromisoformat(day) - dt.datetime.strptime(min(x for v in kall.values() for x, _ in v['days']), '%Y%m%d').date()
+    mv = lambda rows: [[(dt.datetime.strptime(x, '%Y%m%d') + gap).strftime('%Y%m%d'), n] for x, n in rows]
+    for v in kall.values():
+        v['days'] = mv(v['days'])
+    snap['knto'] = {k: mv(v) for k, v in snap.get('knto', {}).items()}
+    snap['built_at'] = day + ' 09:00'; snap['crowd_info'].update(data_time=day + ' 09:00', tried_at=day + ' 09:00')
+    for f in os.listdir(src):
+        shutil.copy(os.path.join(src, f), dst)
+    for f, v in (('snapshot.json', snap), ('knto.json', kall)):
+        with open(os.path.join(dst, f), 'w', encoding='utf-8') as fh:
+            json.dump(v, fh, ensure_ascii=False)
+
+
+@needs_data
+class DateCase(Site):
+    """1월 1일, 마감 뒤 재심사 무렵, 설날이 지난 뒤에 만든 화면."""
+
+    def on(self, day, first, hook):
+        with tempfile.TemporaryDirectory() as data, tempfile.TemporaryDirectory(dir=self.dist) as out:
+            shifted(data, day); site = self.site + '/' + os.path.basename(out)
+            r = subprocess.run([sys.executable, '-X', 'utf8', 'build.py'], cwd=APP, capture_output=True, encoding='utf-8', env={**os.environ, 'SITE_URL': site, 'BUMBIM_DIST': out, 'BUMBIM_DATA': data})
+            self.assertEqual(r.returncode, 0, r.stderr)
+            pg = self.open('/' + os.path.basename(out) + '/', now=day + 'T03:00:00Z')
+            d = dt.date.fromisoformat(first); ko = f'{d.month}월 {d.day}일'
+            self.assertEqual(pg.input_value('#day'), first); self.assertIn(hook, pg.inner_text('.hook'))
+            self.assertIn(ko, pg.inner_text('.cd')); self.assertIn(ko, pg.inner_text('#odds-h')); self.assertIn(f'저 {ko}', pg.text_content('.said'))
+            self.assertIn('에 오세요', pg.text_content('.said')); self.assertEqual(pg.locator('.ca [data-d]').count(), 1)   # 다시 여는 날까지 말한다
+            self.assertLessEqual(pg.evaluate('document.documentElement.scrollWidth'), 390)   # 길이는 글꼴이 있어야 맞아 layout_check.py 가 잰다
+            head = pg.inner_text('header') + pg.inner_text('#callbox') + pg.inner_text('#odds')   # 지난 날을 앞날처럼 말하지 않는다
+            for m, k in re.findall(r'(\d+)월 (\d+)일(?! 주| 쉰|\)? 쉰)', head):
+                y = 2026 if int(m) > 6 else 2027; self.assertGreaterEqual(dt.date(y, int(m), int(k)).isoformat(), day)
+            before = pg.inner_text('#told') + pg.inner_text('#toldsrc') + pg.inner_text('#odds-h'); pg.click('#plan button[type=submit]'); pg.wait_for_timeout(200)
+            self.assertEqual(before, pg.inner_text('#told') + pg.inner_text('#toldsrc') + pg.inner_text('#odds-h'))
+
+
+cases(DateCase, 'day', [('1월 1일 당일', '2027-01-01', '2027-01-04', '1월 1일 쉬는 곳'), ('1월 2일', '2027-01-02', '2027-01-04', '설날(2월 7일) 쉬는 곳'), ('마감 날', '2027-01-11', '2027-02-07', '설날(2월 7일) 쉬는 곳'),
+    ('재심사 무렵', '2027-01-13', '2027-02-07', '설날(2월 7일) 쉬는 곳'), ('결과 발표 날', '2027-01-19', '2027-02-07', '설날(2월 7일) 쉬는 곳'), ('설날 다음 날', '2027-02-08', '2027-02-15', '쉰 곳이 있었고')], DateCase.on)
+
+
+# ── 숫자 옆 GenRank.com 링크 ──
+@needs_data
+class LinkCase(Site):
+    def test_place_numbers(self):
+        """링크: 첫 화면의 장소별 추천 수가 그 장소의 GenRank.com 주소로 이어진다"""
+        pg = self.open('/'); by = {p['n']: p for p in self.d['places']}
+        got = pg.evaluate("[...document.querySelectorAll('#toldsrc a')].map(a => [a.textContent, a.href])"); self.assertTrue(got)
+        for t, h in got:
+            n, k = t.rsplit(' ', 1); self.assertEqual(k, f"{by[n]['m'][1]}번"); self.assertEqual(h, by[n]['g'])
+        self.assertIn('/ko-kr/q/' + pg.input_value('#qsel'), pg.get_attribute('#odds-h a', 'href'))
+        pg.fill('#txt', '성수동'); pg.click('#plan button[type=submit]'); pg.fill('#txt', '창덕궁'); pg.click('#plan button[type=submit]'); self.assertIn(f"창덕궁 {by['창덕궁']['m'][1]}번", pg.inner_text('#toldsrc'))
+
+    def test_counted_weeks(self):
+        """링크: 추천 수 옆의 측정 주가 그 수를 센 주와 같다"""
+        w = json.load(open(os.path.join(APP, 'data', 'place_answers.json'), encoding='utf-8'))['weeks']; pg = self.open('/')
+        self.assertEqual(self.d['mw'], f'{w[0]}~{w[-1][5:]}'); self.assertIn(self.d['mw'], pg.inner_text('#callbox .cw')); pg.click('.door >> nth=1'); self.assertIn(self.d['mw'], pg.text_content('#callbox .cw'))
+        pg.goto(self.site + self.call); self.assertIn(self.d['mw'], pg.inner_text('.cw'))
+
+    def test_every_place_and_question_page(self):
+        """링크: 장소 페이지의 'AI 6곳 중 몇 곳'과 질문 페이지의 쉬는 곳 수 옆에 GenRank.com 링크가 있다"""
+        for f in glob.glob(os.path.join(self.dist, 'p', '*', 'index.html')):
+            h = open(f, encoding='utf-8').read(); lede = re.search(r'<p class="lede">.*?</p>', h).group(); self.assertTrue('genrank.com/ko-kr/e/' in lede or 'class="ent"' not in h, f)
+        n = 0
+        for f in glob.glob(os.path.join(self.dist, 'q', '*', 'index.html')):
+            m = re.search(r'그날 쉬는 곳: (.*?)<a href="[^"]*#q=', open(f, encoding='utf-8').read().split('<main>')[1])
+            if m:
+                n += 1; self.assertIn('genrank.com/ko-kr/e/', m.group(1))
+        self.assertGreater(n, 5)
 
 
 del EngineBase, Site

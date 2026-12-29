@@ -404,5 +404,96 @@
 "travel-unesco-best-general",
 "창덕궁",
 "right"
+],
+[
+"2026-12-27",
+"Claude",
+"cultural-best-general-6",
+"서울시립미술관",
+"check"
+],
+[
+"2026-12-27",
+"Gemini",
+"cultural-best-general-6",
+"국립현대미술관 덕수궁관",
+"check"
+],
+[
+"2026-12-27",
+"Gemini",
+"cultural-best-general-6",
+"서울시립미술관",
+"check"
+],
+[
+"2026-12-27",
+"네이버 AI탭",
+"cultural-best-general-8",
+"서울역사박물관",
+"right"
+],
+[
+"2026-12-27",
+"Claude",
+"cultural-best-general-9",
+"리움미술관",
+"right"
+],
+[
+"2026-12-27",
+"Claude",
+"cultural-best-general-9",
+"서울시립미술관",
+"check"
+],
+[
+"2026-12-27",
+"구글 AI 개요",
+"cultural-best-general-9",
+"국립현대미술관 덕수궁관",
+"right"
+],
+[
+"2026-12-27",
+"구글 AI 개요",
+"cultural-best-general-9",
+"서울시립미술관",
+"right"
+],
+[
+"2026-12-27",
+"구글 AI 개요",
+"cultural-best-general-9",
+"아모레퍼시픽미술관",
+"right"
+],
+[
+"2026-12-27",
+"구글 AI 개요",
+"travel-attractions-best-general-2",
+"서울식물원",
+"right"
+],
+[
+"2026-12-27",
+"구글 AI 개요",
+"travel-attractions-best-general-4",
+"서울식물원",
+"check"
+],
+[
+"2026-12-27",
+"네이버 AI탭",
+"travel-unesco-best-general",
+"종묘",
+"check"
+],
+[
+"2026-12-27",
+"네이버 AI탭",
+"travel-unesco-best-general",
+"창덕궁",
+"right"
 ]
 ]

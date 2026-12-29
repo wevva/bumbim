@@ -485,7 +485,7 @@ def build():
         body = f'''<header class="top">
 <p class="brand"><a href="{SITE}/">붐빔예보</a></p>
 <h1>{q} <span class="h1sub">{NOW} {e(c.get("level") or "정보 없음")}</span></h1>
-<p class="lede">AI 6곳 중 <b>{r["n"]}곳</b>이 추천하는 곳 · 서울시 기준 장소 「{e(p["area"])}」</p>
+<p class="lede">AI 6곳 중 <b>{r["n"]}곳</b>이 추천하는 곳{(' · ' + gr_link(ent_url(g["entities"][0]["slug"]), 'GenRank.com: ' + g["entities"][0]["name"])) if g["entities"] else ''} · 서울시 기준 장소 「{e(p["area"])}」</p>
 </header>
 <main class="place" data-cd="{p['cd']}" data-name="{q}" data-level="{e(c.get('level') or '')}">
 {closed_sec}
@@ -548,7 +548,9 @@ def build():
         mon_line = f'{home.day_ko(dt.date.fromisoformat(pdata["days"][mon_i]))}에 가면 최근 4주 AI 답 {len(sq["a"])}건 중 {hit}건에 쉬는 곳이 있습니다.' if hit else ''
         off = collections.Counter(pdata['places'][x]['n'] for a in sq['a'] for x in a[2] if pdata['places'][x]['c'][mon_i] == 1) if hit else {}
         off_line = '그날 쉬는 곳: ' + ', '.join(f'{n} {k}건' for n, k in off.most_common(4)) + '.' if hit else ''
-        mon_html = f'<p class="advice"><b>{mon_line}</b> {off_line} <a href="{SITE}/#q={d["slug"]}">다른 날과 견주기</a></p>' if hit else ''
+        gu = {x['n']: x['g'] for x in pdata['places']}
+        off_html = '그날 쉬는 곳: ' + ', '.join(f'<a href="{gu[n]}" title="GenRank.com에서 {e(n)} 보기" rel="noopener">{e(n)} {k}건</a>' if gu[n] else f'{e(n)} {k}건' for n, k in off.most_common(4)) + f'(GenRank.com, 측정 주 {pdata["wk"][0]}~{pdata["wk"][-1][5:]}).' if hit else ''
+        mon_html = f'<p class="advice"><b>{mon_line}</b> {off_html} <a href="{SITE}/#q={d["slug"]}">다른 날과 견주기</a></p>' if hit else ''
         body = f"""<header class="top">
 <p class="brand"><a href="{SITE}/">붐빔예보</a></p>
 <h1>“{e(d['text'])}”</h1>

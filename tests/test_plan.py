@@ -407,7 +407,7 @@ class BrowserTest(unittest.TestCase):
         i = d['days'].index(self.pg.input_value('#day')); by = {p['n']: p for p in d['places']}
         shut = [sum(by[x['name']]['c'][i] == 1 for x in visit.find(a[k]['text'])) for k in ('old', 'new')]
         self.unfold(); self.pg.click('#weeks')
-        self.assertIn('지난주 %d곳, 이번 주 %d곳이 쉽니다' % tuple(shut), self.pg.inner_text('#fixed'))
+        self.assertIn('%d월 %d일 주 %d곳, %d월 %d일 주 %d곳이 쉽니다' % (*map(int, a['old']['week'].split('-')[1:]), shut[0], *map(int, a['new']['week'].split('-')[1:]), shut[1]), self.pg.inner_text('#fixed'))
         self.assertIn(a['old']['week'], self.pg.inner_text('#fixed'))
         self.assertIn(a['slug'], self.pg.get_attribute('#exnote a', 'href'))
 
@@ -504,7 +504,7 @@ class BrowserTest(unittest.TestCase):
     def test_first_day_and_new_answers(self):
         """처음 날짜는 열흘 안의 새해 첫날이나 설날, 없으면 월요일. 새 답 날짜는 캘린더에 담긴다."""
         mk = lambda a: {'days': [(a + dt.timedelta(days=k)).isoformat() for k in range(30)]}
-        for a, want in ((D(2026, 12, 23), '2027-01-01'), (D(2026, 12, 15), '2026-12-21'), (D(2027, 1, 1), '2027-01-04'), (D(2027, 2, 1), '2027-02-07')):
+        for a, want in ((D(2026, 12, 23), '2027-01-01'), (D(2026, 12, 15), '2026-12-21'), (D(2027, 1, 1), '2027-01-04'), (D(2027, 1, 10), '2027-01-11'), (D(2027, 1, 11), '2027-02-07'), (D(2027, 2, 1), '2027-02-07'), (D(2027, 2, 7), '2027-02-08')):
             v = mk(a); self.assertEqual(v['days'][home.first_day(v)], want)
         d = json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8')); q = next(x for x in d['qs'] if x['s'] == self.pg.input_value('#qsel'))
         self.assertEqual(self.pg.inner_text('#fresh'), home.fresh_text(d, q))
@@ -519,7 +519,15 @@ class BrowserTest(unittest.TestCase):
         rows = [a for s in ('cultural-best-general-8', 'cultural-best-general-9') for a in sl['q'][s]['a']]
         if sl['weeks'] == an['weeks']:   # 새 측정 주가 오면 표만 먼저 바뀐다
             self.assertEqual((ny['n'], ny['shut']), (len(rows), sum(any(closed(x, D(2027, 1, 1)) for x in a[2]) for a in rows)))
-        t = self.pg.inner_text('.hook'); self.assertIn(f"{ny['shut']}건 모두", t); self.assertIn(f"{ny['told']}건", t)
+            sd = an['seollal']['mus']; self.assertEqual((sd['n'], sd['shut']), (len(rows), sum(any(closed(x, D.fromisoformat(visit.SEOLLAL)) for x in a[2]) for a in rows)))
+        t = self.pg.inner_text('.hook'); d = json.load(open(os.path.join(self.tmp.name, 'plan.json'), encoding='utf-8'))
+        v = ny if d['days'][0] <= '2027-01-01' else an['seollal']['mus']; self.assertIn(f"{v['n']}건 모두" if v['n'] == v['shut'] else f"{v['n']}건 중 {v['shut']}건", t); self.assertIn(f"{v['told']}건", t)
+
+    def test_hook_follows_the_calendar(self):
+        """첫 문장: 1월 1일까지는 1월 1일, 그 뒤에는 설날, 설날이 지나면 지난 일로 적는다."""
+        st = {'newyear': {'mus': {'n': 48, 'shut': 48, 'told': 0}}, 'seollal': {'mus': {'n': 48, 'shut': 47, 'told': 0}}}
+        for day, yes, no in ((D(2027, 1, 1), '48건 모두에 1월 1일 쉬는 곳이 있고', '설날'), (D(2027, 1, 2), '48건 중 47건에 설날(2월 7일) 쉬는 곳이 있고', '1월 1일'), (D(2027, 2, 7), '쉬는 곳이 있고', '쉰 곳'), (D(2027, 2, 8), '설날(2월 7일) 쉰 곳이 있었고', '쉬는 곳')):
+            h = home.hook_html('http://x', st, day); self.assertIn(yes, h); self.assertNotIn(no, h)
 
     def test_no_errors(self):
         self.example(2)
